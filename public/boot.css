@@ -1,0 +1,9 @@
+/* Loading screen shown until the app starts (kept out of index.html so the CSP needs no 'unsafe-inline'). */
+.boot { position: fixed; inset: 0; display: grid; place-items: center; background: #060c20; }
+.boot img {
+  width: min(86vw, 520px); height: auto;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 11%, #000 89%, transparent), linear-gradient(transparent, #000 22%, #000 78%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent, #000 11%, #000 89%, transparent), linear-gradient(transparent, #000 22%, #000 78%, transparent);
+  mask-composite: intersect;
+}

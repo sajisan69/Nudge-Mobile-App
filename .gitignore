@@ -1,0 +1,17 @@
+node_modules
+dist
+*.local
+.env
+# native build output (the android/ and ios/ projects themselves are kept)
+android/app/build
+android/.gradle
+ios/App/App/public
+apk
+
+# Signing keys and their passwords: never commit
+*.jks
+*.keystore
+keystore.properties
+
+# TypeScript build cache
+*.tsbuildinfo
