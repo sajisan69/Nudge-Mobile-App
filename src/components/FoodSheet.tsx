@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, ChevronLeft, ChevronRight, Plus, Trash2, Flame, Footprints, Info, ShieldAlert, AlertTriangle, CheckCircle2, Clock, PenLine, X, Sparkles } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, Plus, Trash2, Flame, Footprints, Info, ShieldAlert, AlertTriangle, CheckCircle2, Clock, PenLine, X, Sparkles, Moon } from 'lucide-react';
 import { Sheet, Segmented, Stepper, Button, Field, TextInput, Bar } from './ui';
 import { usePlan } from '../state/store';
 import { useToast } from '../state/toast';
@@ -9,6 +9,7 @@ import { energy, foodFlags, walkMinutesFor } from '../domain/plan';
 import { afterMealTip } from '../domain/tips';
 import { looksLikeMeal, parseMeal, type QuickItem } from '../domain/quicklog';
 import { userConditions } from '../domain/goals';
+import { pairsFor } from '../domain/pairing';
 import type { Food, FoodCategory, FoodEntry, MealId, Nutrients } from '../types';
 import { cx, fmtQty, g1, lastNDays, num, todayKey, uid } from '../lib/util';
 
@@ -77,7 +78,7 @@ function FoodList({ date, meal, setMeal, onPick, onCustom }: { date: string; mea
 
   return (
     <>
-      <Segmented size="sm" value={meal} onChange={setMeal} options={MEALS.map(m => ({ value: m.id, label: m.label }))} />
+      <div className="meal-chips">{MEALS.map(m => <button key={m.id} className={cx('chip', meal === m.id && 'on')} onClick={() => setMeal(m.id)}>{m.id === 'late' && <Moon size={13} />}{m.label}</button>)}</div>
       <TextInput autoFocus icon={<Search size={17} />} placeholder="Search, or type a meal: 2 ruti, dim bhaji, cha" value={q} onChange={e => setQ(e.target.value)} />
       {quick.length > 0 && <QuickLog date={date} meal={meal} items={quick} onDone={() => setQ('')} />}
       {!q && (
@@ -108,6 +109,8 @@ function FoodList({ date, meal, setMeal, onPick, onCustom }: { date: string; mea
   );
 }
 
+type Extra = { food: Food; portionId: string; qty: number };
+
 function FoodDetail({ date, meal, setMeal, food, entry, carry, onStyle, onDone }: {
   date: string; meal: MealId; setMeal: (m: MealId) => void; food: Food; entry?: FoodEntry; carry?: Carry;
   onStyle: (f: Food, carry: Carry) => void; onDone: () => void;
@@ -118,6 +121,14 @@ function FoodDetail({ date, meal, setMeal, food, entry, carry, onStyle, onDone }
   const [portionId, setPortionId] = useState(entry?.portionId ?? carried?.portionId ?? food.portions[0].id);
   const [qty, setQty] = useState(entry?.qty ?? carried?.qty ?? (food.portions[0].id === 'g' ? 100 : 1));
   const styles = useMemo(() => (food.group && !entry ? store.foodList.filter(f => f.group === food.group) : []), [food.group, entry, store.foodList]);
+  // "Ate with this": tap the foods that were on the same plate and add them in one go.
+  const pairs = useMemo(() => (entry ? [] : pairsFor(food, store.foods, lastNDays(30, date).map(store.getDay))), [food, entry, store.foods, store.getDay, date]);
+  const [extras, setExtras] = useState<Extra[]>([]);
+  const toggleExtra = (f: Food) => setExtras(xs => xs.some(x => x.food.id === f.id) ? xs.filter(x => x.food.id !== f.id)
+    : [...xs, { food: f, portionId: f.portions[0].id, qty: f.portions[0].id === 'spoon' ? 2 : 1 }]);
+  const setExtra = (id: string, patch: Partial<Extra>) => setExtras(xs => xs.map(x => (x.food.id === id ? { ...x, ...patch } : x)));
+  const extraN = extras.map(x => scale(x.food.per100, entryGrams(x.food, x.portionId, x.qty)));
+  const extraKcal = extraN.reduce((a, v) => a + v.kcal, 0);
   const isGrams = portionId === 'g';
   const grams = entryGrams(food, portionId, qty);
   const n = scale(food.per100, grams);
@@ -147,13 +158,19 @@ function FoodDetail({ date, meal, setMeal, food, entry, carry, onStyle, onDone }
       toast({ title: 'Entry updated', body: `${food.name} · ${Math.round(n.kcal)} kcal` });
     } else {
       const e = store.addFood(date, meal, food, portionId, qty);
+      const more = extras.map(x => store.addFood(date, meal, x.food, x.portionId, x.qty));
+      const all = [e, ...more];
+      const undo = { label: 'Undo', run: () => all.forEach(x => store.removeFood(date, x.id)) };
+      const what = more.length ? `${food.name} + ${more.length} more` : food.name;
+      const kcal = Math.round(n.kcal + extraKcal);
       if (date === todayKey()) {
         // A tip for right now: the time of day, the size of this meal and the day so far.
-        const tip = afterMealTip({ profile: store.profile, goals: g, settings: store.data.settings, day: { ...day, food: [...day.food, e] }, meal, plannedMin: store.plannedMin(date) });
-        toast({ title: `${food.name} added · ${Math.round(n.kcal)} kcal`, body: `${tip.title}. ${tip.body}`, tone: tip.tone === 'warn' ? 'warn' : tip.tone === 'ok' ? 'ok' : 'info', action: { label: 'Undo', run: () => store.removeFood(date, e.id) } });
+        const tip = afterMealTip({ profile: store.profile, goals: g, settings: store.data.settings, day: { ...day, food: [...day.food, ...all] }, meal, plannedMin: store.plannedMin(date) });
+        toast({ title: `${what} added · ${kcal} kcal`, body: `${tip.title}. ${tip.body}`, tone: tip.tone === 'warn' ? 'warn' : tip.tone === 'ok' ? 'ok' : 'info', action: undo });
         onDone();
         return;
       }
+      if (more.length) { toast({ title: `Added to ${mealLabel(meal)}: ${what}`, body: `${kcal} kcal logged.`, action: undo }); onDone(); return; }
       toast({
         title: `Added to ${mealLabel(meal)}: ${food.name}`,
         body: addWalk > 0 ? `Burn plan updated: +${addWalk} min brisk walk to balance today.` : afterRemaining >= 0 ? `${Math.round(afterRemaining)} kcal left for today.` : `${Math.round(n.kcal)} kcal logged.`,
@@ -218,6 +235,33 @@ function FoodDetail({ date, meal, setMeal, food, entry, carry, onStyle, onDone }
         )}
       </div>
 
+      {pairs.length > 0 && (
+        <div className="ate-with">
+          <div className="tiny faint bold mb-6">ATE WITH THIS? TAP TO ADD</div>
+          <div className="chip-row">
+            {pairs.map(f => {
+              const on = extras.some(x => x.food.id === f.id);
+              return (
+                <button key={f.id} className={cx('chip', on && 'on')} onClick={() => toggleExtra(f)}>
+                  {on ? <CheckCircle2 size={13} /> : <Plus size={13} />}{f.name.split(' (')[0]}
+                </button>
+              );
+            })}
+          </div>
+          {extras.map((x, i) => (
+            <div key={x.food.id} className="extra-row">
+              <div className="grow ellipsis small bold">{x.food.name}</div>
+              <select className="input sm" value={x.portionId} aria-label={`${x.food.name} portion`}
+                onChange={ev => { const id = ev.target.value; setExtra(x.food.id, { portionId: id, qty: id === 'g' ? 100 : id === 'spoon' ? 2 : 1 }); }}>
+                {x.food.portions.map(pp => <option key={pp.id} value={pp.id}>{pp.label}</option>)}
+              </select>
+              <Stepper value={x.qty} onChange={v => setExtra(x.food.id, { qty: v })} step={x.portionId === 'g' ? 10 : 0.5} min={x.portionId === 'g' ? 10 : 0.5} max={x.portionId === 'g' ? 2000 : 20} format={v => (x.portionId === 'g' ? String(v) : fmtQty(v))} />
+              <span className="num small bold">{Math.round(extraN[i].kcal)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="nutri">
         <div className="nutri-kcal">
           <div><span className="big num">{Math.round(n.kcal)}</span> <span className="muted">kcal</span></div>
@@ -252,7 +296,7 @@ function FoodDetail({ date, meal, setMeal, food, entry, carry, onStyle, onDone }
 
       <div className="row">
         {entry && <Button variant="danger" onClick={remove}><Trash2 size={16} /> Remove</Button>}
-        <Button variant="primary" size="lg" block onClick={save}>{entry ? 'Save changes' : <><Plus size={17} /> Add · {Math.round(n.kcal)} kcal</>}</Button>
+        <Button variant="primary" size="lg" block onClick={save}>{entry ? 'Save changes' : <><Plus size={17} /> Add{extras.length ? ` ${extras.length + 1} foods` : ''} · {Math.round(n.kcal + extraKcal)} kcal</>}</Button>
       </div>
     </>
   );

@@ -3,8 +3,11 @@
  * edited file can't crash the app. Bad pieces are dropped or reset to defaults; a file that
  * isn't a Nüdge backup at all is rejected.
  */
-import type { DayLog, Food, Loan, Payment, Profile, UserData } from '../types';
+import type { DayLog, Food, Loan, MedKind, Payment, Profile, SavingGoal, UserData } from '../types';
 import { defaultSettings, emptyDay, withDefaults } from './defaults';
+
+const MED_KINDS = ['tablet', 'capsule', 'syrup', 'nasal', 'drops', 'inhaler', 'cream', 'injection', 'other'];
+const MEAL_KEYS = ['breakfast', 'lunch', 'snacks', 'dinner', 'late', 'other'];
 
 export class BackupError extends Error {}
 
@@ -55,7 +58,7 @@ function day(date: string, v: unknown): DayLog | null {
     ...d,
     food: arr(v.food).filter(isObj).filter(e => ids(e.id) && ids(e.foodId) && typeof e.grams === 'number' && e.grams > 0).map(e => ({
       id: e.id as string, foodId: e.foodId as string,
-      meal: (['breakfast', 'lunch', 'snacks', 'dinner'].includes(e.meal as string) ? e.meal : 'snacks') as DayLog['food'][number]['meal'],
+      meal: (MEAL_KEYS.includes(e.meal as string) ? e.meal : 'other') as DayLog['food'][number]['meal'],
       portionId: str(e.portionId, 32, 'g'), qty: num(e.qty, 0, 2000, 1), grams: num(e.grams, 0, 10_000, 0), n: nutrients(e.n, 20_000), at: num(e.at, 0, 1e14, 0),
     })).slice(0, 200),
     activities: arr(v.activities).filter(isObj).filter(a => ids(a.id) && ids(a.type)).map(a => ({ id: a.id as string, type: a.type as string, minutes: num(a.minutes, 0, 1440, 0), kcal: num(a.kcal, 0, 10_000, 0), at: num(a.at, 0, 1e14, 0) })).slice(0, 100),
@@ -84,6 +87,12 @@ function day(date: string, v: unknown): DayLog | null {
     } } : {}),
     ...(Array.isArray(v.study) ? { study: v.study.filter(isObj).filter(s => ids(s.id)).map(s => ({ id: s.id as string, subject: str(s.subject, 40, 'General'), min: num(s.min, 0, 1440, 0), at: num(s.at, 0, 1e14, 0) })).slice(0, 50) } : {}),
     ...(isObj(v.dhikr) ? { dhikr: Object.fromEntries(Object.entries(v.dhikr).filter(([k, n]) => k.length <= 40 && typeof n === 'number').slice(0, 20).map(([k, n]) => [k, num(n, 0, 1e6, 0)])) } : {}),
+    ...(Array.isArray(v.meds) ? { meds: v.meds.filter(isObj).filter(x => ids(x.id) && typeof x.name === 'string' && x.name.trim()).map(x => ({
+      id: x.id as string, name: str(x.name, 60).trim(), kind: (MED_KINDS.includes(x.kind as string) ? x.kind : 'other') as MedKind,
+      ...(typeof x.reason === 'string' && x.reason.trim() ? { reason: x.reason.slice(0, 80) } : {}),
+      ...(typeof x.dose === 'string' && x.dose.trim() ? { dose: x.dose.slice(0, 40) } : {}),
+      at: num(x.at, 0, 1e14, 0),
+    })).slice(0, 50) } : {}),
     ...(Array.isArray(v.daan) ? { daan: v.daan.filter(isObj).filter(x => ids(x.id)).map(x => ({ id: x.id as string, amount: num(x.amount, 0, 1e9, 0), kind: str(x.kind, 40, 'Other'), note: str(x.note, 80), at: num(x.at, 0, 1e14, 0) })).slice(0, 100) } : {}),
   };
 }
@@ -112,7 +121,7 @@ const payment = (v: unknown): Payment | null => (!isObj(v) || typeof v.id !== 's
 
 const loan = (v: unknown): Loan | null => (!isObj(v) || typeof v.id !== 'string' || !isDate(v.nextDue) ? null : {
   id: v.id.slice(0, 64), name: str(v.name, 60, 'Loan'), total: num(v.total, 0, 1e10, 0), instalment: num(v.instalment, 0, 1e9, 0), paid: num(v.paid, 0, 1e10, 0),
-  nextDue: v.nextDue, day: num(v.day, 1, 31, 1), history: history(v.history),
+  nextDue: v.nextDue, day: num(v.day, 1, 31, 1), history: history(v.history), ...(v.mode === 'once' ? { mode: 'once' as const } : {}),
 });
 
 function food(v: unknown): Food | null {
@@ -146,6 +155,15 @@ export function sanitize(raw: unknown): UserData {
     ...(TIME.test(String(e.time)) ? { time: String(e.time) } : {}), ...(typeof e.note === 'string' ? { note: e.note.slice(0, 80) } : {}), ...(e.done === true ? { done: true } : {}), ...(typeof e.marks === 'string' ? { marks: e.marks.slice(0, 12) } : {}),
   })).slice(0, 300);
   settings.study.subjects = arr(study.subjects).filter(x => typeof x === 'string').map(x => (x as string).slice(0, 40)).slice(0, 20);
+  const KINDS = ['buy', 'donate', 'gift', 'emergency', 'trip', 'study', 'other'], PLACES = ['cash', 'bank', 'bkash', 'nagad', 'rocket', 'dps', 'other'];
+  settings.savings = arr(s.savings).filter(isObj).filter(g => typeof g.id === 'string' && isDate(g.start) && isDate(g.deadline)).map(g => ({
+    id: (g.id as string).slice(0, 64), kind: (KINDS.includes(g.kind as string) ? g.kind : 'other') as SavingGoal['kind'], title: str(g.title, 50, 'Savings').trim() || 'Savings',
+    target: num(g.target, 1, 1e9, 1000), start: g.start as string, deadline: g.deadline as string,
+    place: (PLACES.includes(g.place as string) ? g.place : 'cash') as SavingGoal['place'], ...(typeof g.placeNote === 'string' && g.placeNote ? { placeNote: g.placeNote.slice(0, 40) } : {}),
+    freq: (['daily', 'weekly', 'monthly'].includes(g.freq as string) ? g.freq : 'daily') as SavingGoal['freq'], remind: g.remind === true, remindTime: TIME.test(String(g.remindTime)) ? String(g.remindTime) : '21:00',
+    deposits: arr(g.deposits).filter(isObj).filter(x => typeof x.id === 'string' && isDate(x.date)).map(x => ({ id: (x.id as string).slice(0, 64), date: x.date as string, amount: num(x.amount, -1e9, 1e9, 0) })).slice(-2000),
+    ...(g.done === true ? { done: true } : {}),
+  })).slice(0, 50);
   const routine = isObj(s.routine) ? s.routine : {};
   settings.routine.classes = arr(routine.classes).filter(isObj).filter(c => typeof c.id === 'string' && TIME.test(String(c.start)) && TIME.test(String(c.end)) && typeof c.day === 'number' && c.day >= 0 && c.day <= 6).map(c => ({
     id: (c.id as string).slice(0, 64), day: Math.round(c.day as number), start: String(c.start), end: String(c.end), subject: str(c.subject, 40, 'Class'), ...(typeof c.room === 'string' && c.room ? { room: c.room.slice(0, 30) } : {}),

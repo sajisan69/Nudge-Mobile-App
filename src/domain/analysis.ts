@@ -85,7 +85,7 @@ function factorsOf(d: DayLog, c: Ctx): Factors {
     f.high_sodium = n.sodium > g.sodiumMax;
     f.red_meat = has('red_meat');
     f.fast_food = has('processed');
-    const perMeal = (['breakfast', 'lunch', 'snacks', 'dinner'] as MealId[]).map(m => sum(d.food.filter(e => e.meal === m).map(e => e.n)).kcal);
+    const perMeal = (['breakfast', 'lunch', 'snacks', 'dinner', 'late', 'other'] as MealId[]).map(m => sum(d.food.filter(e => e.meal === m).map(e => e.n)).kcal);
     f.big_meal = Math.max(...perMeal) > g.kcal * 0.5;
     f.low_fiber = meals.size >= 2 ? n.fiber < g.fiber * 0.5 : null;
     f.long_gap = meals.size <= 2;

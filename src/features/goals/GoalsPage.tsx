@@ -5,6 +5,7 @@ import { Button, Option, Segmented, Stepper, TextInput, Field, Notice } from '..
 import { GOAL_META, bmiInfo, suggestedGoalType } from '../../domain/goals';
 import type { GoalKey, WeightGoalType } from '../../types';
 import { num } from '../../lib/util';
+import { SavingsCard } from './Savings';
 
 const GROUPS: { title: string; keys: GoalKey[] }[] = [
   { title: 'Energy & macros', keys: ['kcal', 'protein', 'carbs', 'fat', 'fiber'] },
@@ -43,6 +44,8 @@ export function GoalsPage() {
         <div><div className="eyebrow">Goals</div><h1>Your targets</h1></div>
         {customCount > 0 && <Button size="sm" onClick={() => { store.updateSettings(s => ({ ...s, goalOverrides: {} })); toast({ title: 'All goals reset to recommended' }); }}><RotateCcw size={15} /> Reset all</Button>}
       </header>
+
+      <SavingsCard />
 
       <div className="cols">
         <div>

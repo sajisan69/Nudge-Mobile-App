@@ -29,7 +29,7 @@ export function PlanHub() {
     { to: '/sleep', icon: Smartphone, color: 'var(--c-sleep)', title: 'Sleep & screen', sub: `${day.sleepH ? `Slept ${fmtH(day.sleepH)}` : 'Sleep not logged'}${day.screen ? ` · ${fmtMin(day.screen.min)} on phone` : ''}` },
     { to: '/deen', icon: Moon, color: 'var(--c-sleep)', title: 'Deen', sub: s.salah.on ? `${prayed} of 5 prayers today` : 'Salah, tasbih and daan' },
     { to: '/money', icon: Wallet, color: 'var(--c-money)', title: 'Money', sub: dues.length ? `${dues.length} due this week` : 'Bills and loans' },
-    { to: '/goals', icon: Target, color: 'var(--c-protein)', title: 'Goals', sub: target ? `${p.weightKg} → ${target} kg` : `${int(store.goals.kcal)} kcal a day` },
+    { to: '/goals', icon: Target, color: 'var(--c-protein)', title: 'Goals', sub: (store.data.settings.savings.some(g => !g.done) ? `${store.data.settings.savings.filter(g => !g.done).length} saving · ` : '') + (target ? `${p.weightKg} → ${target} kg` : `${int(store.goals.kcal)} kcal a day`) },
     { to: '/insights', icon: LineChart, color: 'var(--c-move)', title: 'Insights', sub: 'Trends, body changes and patterns' },
     { to: '/diary', icon: NotebookPen, color: 'var(--text-2)', title: 'Diary', sub: 'Any day, past or today' },
     { to: '/reminders', icon: Bell, color: 'var(--c-water)', title: 'Reminders', sub: s.reminders.enabled ? 'On' : 'Off' },

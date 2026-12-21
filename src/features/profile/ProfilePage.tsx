@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { GraduationCap, LogOut, Download, Upload, Trash2, Sun, Moon, ChevronRight, Target, Bell, LineChart, Wallet, Save, Cloud, HardDrive } from 'lucide-react';
+import { GraduationCap, LogOut, Download, Upload, Trash2, Sun, Moon, ChevronRight, Target, Bell, LineChart, Wallet, Save, Cloud, HardDrive, PenLine } from 'lucide-react';
 import { usePlan } from '../../state/store';
 import { useToast } from '../../state/toast';
-import { Button, Field, Option, Segmented, TextInput, Notice } from '../../components/ui';
+import { Button, Field, Option, Segmented, Sheet, TextInput, Notice } from '../../components/ui';
 import { HealthInput, type HealthValue } from '../../components/HealthInput';
 import { StepsConnect } from '../../components/StepsConnect';
 import { parseBackup, BackupError } from '../../state/validate';
@@ -24,6 +24,7 @@ export function ProfilePage() {
   const [body, setBody] = useState({ name: profile.name, age: String(profile.age), sex: profile.sex, height: String(profile.heightCm), weight: String(profile.weightKg), activity: profile.activity });
   const [health, setHealth] = useState<HealthValue>({ conditions: profile.conditions, familyHistory: profile.familyHistory, healthNotes: profile.healthNotes, bodyAreas: profile.bodyAreas });
   const [healthDirty, setHealthDirty] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => { if (location.hash === '#health') document.getElementById('health')?.scrollIntoView({ behavior: 'smooth' }); }, []);
 
@@ -32,7 +33,8 @@ export function ProfilePage() {
     if (!body.name.trim()) return toast({ tone: 'warn', title: 'Add your name', body: 'Your name can\'t be empty.' });
     if (age < 13 || age > 100 || h < 120 || h > 230 || w < 25 || w > 250) return toast({ tone: 'warn', title: 'Check your details', body: 'Age 13–100, height 120–230 cm, weight 25–250 kg.' });
     store.saveProfile({ ...profile, name: body.name.trim(), age, sex: body.sex, heightCm: h, weightKg: w, activity: body.activity, updatedAt: new Date().toISOString() });
-    toast({ title: 'Profile saved', body: w !== profile.weightKg ? 'Your goals were recalculated for your new weight.' : 'Your goals are up to date.' });
+    toast({ title: 'Profile updated', body: w !== profile.weightKg || body.activity !== profile.activity ? 'Your calorie and activity goals were recalculated.' : 'Your goals are up to date.' });
+    setEditing(false);
   };
   const saveHealth = () => {
     store.saveProfile({ ...profile, ...health, updatedAt: new Date().toISOString() });
@@ -77,20 +79,18 @@ export function ProfilePage() {
       <div className="cols">
         <div>
           <section className="card">
-            <div className="card-head"><h3>Body & activity</h3><span className="sub">BMI {bmi.bmi.toFixed(1)} · {bmi.cat}</span></div>
-            <div className="stack">
-              <Field label="Name"><TextInput value={body.name} onChange={e => setBody({ ...body, name: e.target.value })} maxLength={60} /></Field>
-              <div className="grid-2">
-                <Field label="Age"><TextInput type="number" value={body.age} onChange={e => setBody({ ...body, age: e.target.value })} suffix="yrs" /></Field>
-                <Field label="Sex"><select className="input" value={body.sex} onChange={e => setBody({ ...body, sex: e.target.value as Sex })}><option value="male">Male</option><option value="female">Female</option><option value="other">Prefer not to say</option></select></Field>
-                <Field label="Height"><TextInput type="number" value={body.height} onChange={e => setBody({ ...body, height: e.target.value })} suffix="cm" /></Field>
-                <Field label="Weight"><TextInput type="number" step="0.1" value={body.weight} onChange={e => setBody({ ...body, weight: e.target.value })} suffix="kg" /></Field>
-              </div>
-              <div className="stack-sm">
-                <span className="label">Activity level</span>
-                {ACTIVITY_LEVELS.map(a => <Option key={a.id} on={body.activity === a.id} onClick={() => setBody({ ...body, activity: a.id as ActivityLevel })} title={a.label} sub={a.sub} />)}
-              </div>
-              <Button variant="primary" onClick={saveBody}><Save size={16} /> Save</Button>
+            <div className="card-head"><h3>Your profile</h3><span className="sub">BMI {bmi.bmi.toFixed(1)} · {bmi.cat}</span></div>
+            <div className="profile-grid">
+              <div><span>Age</span><b>{profile.age} yrs</b></div>
+              <div><span>Sex</span><b>{profile.sex === 'male' ? 'Male' : profile.sex === 'female' ? 'Female' : '–'}</b></div>
+              <div><span>Height</span><b>{profile.heightCm} cm</b></div>
+              <div><span>Weight</span><b>{profile.weightKg} kg</b></div>
+              <div className="wide"><span>Activity level</span><b>{ACTIVITY_LEVELS.find(x => x.id === profile.activity)?.label ?? profile.activity}</b></div>
+              <div className="wide"><span>Goal</span><b>{profile.goal.type === 'lose' ? 'Lose weight' : profile.goal.type === 'gain' ? 'Gain weight' : 'Stay the same'}{profile.goal.targetKg ? ` · target ${profile.goal.targetKg} kg` : ''}</b></div>
+            </div>
+            <div className="row mt-12">
+              <Button variant="primary" onClick={() => { setBody({ name: profile.name, age: String(profile.age), sex: profile.sex, height: String(profile.heightCm), weight: String(profile.weightKg), activity: profile.activity }); setEditing(true); }}><PenLine size={16} /> Update profile</Button>
+              <Link to="/goals" className="link-btn">Change goal <ChevronRight size={14} /></Link>
             </div>
           </section>
 
@@ -146,6 +146,22 @@ export function ProfilePage() {
           <p className="tiny faint center">Nüdge gives general wellness guidance, not medical advice.</p>
         </div>
       </div>
+      {editing && (
+        <Sheet title="Update profile" onClose={() => setEditing(false)} footer={<Button variant="primary" size="lg" block onClick={saveBody}><Save size={16} /> Save</Button>}>
+          <Field label="Name"><TextInput value={body.name} onChange={e => setBody({ ...body, name: e.target.value })} maxLength={60} /></Field>
+          <div className="grid-2">
+            <Field label="Age"><TextInput type="number" value={body.age} onChange={e => setBody({ ...body, age: e.target.value })} suffix="yrs" /></Field>
+            <Field label="Sex"><select className="input" value={body.sex} onChange={e => setBody({ ...body, sex: e.target.value as Sex })}><option value="male">Male</option><option value="female">Female</option><option value="other">Prefer not to say</option></select></Field>
+            <Field label="Height"><TextInput type="number" value={body.height} onChange={e => setBody({ ...body, height: e.target.value })} suffix="cm" /></Field>
+            <Field label="Weight"><TextInput type="number" step="0.1" value={body.weight} onChange={e => setBody({ ...body, weight: e.target.value })} suffix="kg" /></Field>
+          </div>
+          <div className="stack-sm">
+            <span className="label">Activity level</span>
+            <span className="tiny faint">How active your normal day is, not counting workouts you log. Class days with lots of walking count as lightly active.</span>
+            {ACTIVITY_LEVELS.map(a => <Option key={a.id} on={body.activity === a.id} onClick={() => setBody({ ...body, activity: a.id as ActivityLevel })} title={a.label} sub={a.sub} />)}
+          </div>
+        </Sheet>
+      )}
     </div>
   );
 }

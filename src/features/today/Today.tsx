@@ -69,7 +69,7 @@ export function Today() {
   const topTips = useMemo(() => patternTips(tipInput).filter(x => x.tone !== 'good').slice(0, 2), [tipInput]);
 
   const sW = streak(store.getDay, d => d.waterMl >= g.waterMl);
-  const sM = streak(store.getDay, d => new Set(d.food.map(f => f.meal).filter(m => m !== 'snacks')).size === 3);
+  const sM = streak(store.getDay, d => new Set(d.food.map(f => f.meal).filter(m => m === 'breakfast' || m === 'lunch' || m === 'dinner')).size === 3);
   const sK = streak(store.getDay, d => { const pm = store.plannedMin(d.date); return energy(profile, g, d, pm).activeMin >= Math.max(1, pm) || d.steps >= g.steps; });
 
   const logSuggestion = (s: (typeof suggestions)[number]) => {

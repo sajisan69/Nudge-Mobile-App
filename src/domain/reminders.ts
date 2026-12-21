@@ -2,7 +2,9 @@ import { headsUp } from './smoke';
 import { CAMPUS_SMOKE, countdown, EXAM_LABEL, fmtMin, goalFor, studiedMin, upcoming } from './study';
 import { campusWindow, firstClassTomorrow, hasRoutine, scheduledClassDay } from './routine';
 import type { DayLog, Goals, Loan, MealId, Payment, Profile, ProgramSettings, ReminderSettings, SalahSettings, Settings, StudySettings, VarsitySettings } from '../types';
-import { fmtDate, keyOf, money, toMin, litres } from '../lib/util';
+import { daysBetween, fmtDate, keyOf, money, toMin, litres } from '../lib/util';
+import { SAVING_PLACE, savingStatus } from './savings';
+const daysInMonth = (d: Date) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
 import { dueList } from './finance';
 import { energy } from './plan';
 import { minToHHMM, PRAYER_NAME, prayerTimes } from './salah';
@@ -221,6 +223,16 @@ export function dueNotices(r: ReminderSettings, ctx: Ctx, date = new Date()): No
     // Days without classes: ask if it's an off day, so the day gets a plan.
     if (!w && S.routine.askOff && d.dayType == null && (hasRoutine(S) || v.on) && !scheduledClassDay(S, date) && inWindow(now, toMin(S.routine.askOffTime), 120))
       out.push({ key: `${k}:offday`, title: 'No classes today. Is it your off day?', body: 'Tap and Nüdge plans it: study blocks, a walk and an early night.', url: '/' });
+  }
+
+  // Savings: the saving reminder, only while this period's saving isn't done.
+  for (const sg of ctx.settings?.savings ?? []) {
+    if (sg.done || !sg.remind || k < sg.start || k > sg.deadline || !inWindow(now, toMin(sg.remindTime))) continue;
+    const due = sg.freq === 'daily' || (sg.freq === 'weekly' ? daysBetween(sg.start, k) % 7 === 6 || k === sg.deadline : daysInMonth(date) - date.getDate() < 3 || k === sg.deadline);
+    const st = savingStatus(sg, k);
+    if (due && !st.doneNow && st.per > 0)
+      out.push({ key: `${k}:saving:${sg.id}`, title: `Save ${money(st.per - Math.max(0, st.thisPeriod))} for ${sg.title}`,
+        body: `${money(st.saved)} of ${money(sg.target)} saved, ${st.daysLeft} day${st.daysLeft > 1 ? 's' : ''} left. Put it aside now${sg.place === 'cash' ? '' : ` (${SAVING_PLACE[sg.place]})`}.`, url: '/goals' });
   }
 
   // Study: exams 3 days and 1 day before (at the study reminder time) and on the morning; daily goal check.

@@ -1,9 +1,10 @@
 import { useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Plus, Droplets, Footprints, Moon, Scale, Trash2, Ban, Undo2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Droplets, Footprints, Moon, Scale, Trash2, Ban, Undo2, Pill } from 'lucide-react';
 import { usePlan } from '../../state/store';
 import { useSheets } from '../Shell';
 import { Button, Metric, Stepper, TextInput, Bar } from '../../components/ui';
-import { MEALS, mealEntries, mealTotals, MAIN_MEALS } from '../../domain/nutrition';
+import { MED_KIND } from '../../components/MedSheet';
+import { MEALS, EXTRA_MEALS, mealEntries, mealTotals, MAIN_MEALS } from '../../domain/nutrition';
 import { energy } from '../../domain/plan';
 import { ACTIVITY } from '../../data/activities';
 import { cx, fmtDate, fmtQty, int, lastNDays, litres, num, parseKey, shiftKey, todayKey } from '../../lib/util';
@@ -67,7 +68,7 @@ export function Diary() {
             </div>
           </section>
 
-          {MEALS.map(m => {
+          {MEALS.filter(m => !EXTRA_MEALS.includes(m.id) || mealEntries(day, m.id).length > 0).map(m => {
             const entries = mealEntries(day, m.id);
             const tot = mealTotals(day, m.id);
             const skipped = day.skipped.includes(m.id);
@@ -106,10 +107,32 @@ export function Diary() {
               </section>
             );
           })}
+          {EXTRA_MEALS.some(id => !mealEntries(day, id).length) && (
+            <section className="card extra-meals">
+              <p className="small muted">Ate something outside your meals?</p>
+              <div className="row wrap mt-12">
+                {!mealEntries(day, 'late').length && <Button size="sm" onClick={() => sheets.openFood(date, 'late')}><Moon size={15} /> Midnight craving</Button>}
+                {!mealEntries(day, 'other').length && <Button size="sm" variant="ghost" onClick={() => sheets.openFood(date, 'other')}><Plus size={15} /> Other</Button>}
+              </div>
+            </section>
+          )}
         </div>
 
         <div>
           <FeelCard key={date} date={date} />
+          <section className="card">
+            <div className="card-head"><h3><Pill size={16} style={{ color: 'var(--c-protein)' }} /> Medicine</h3><span className="sub">{(day.meds ?? []).length ? `${day.meds!.length} taken` : ''}</span></div>
+            {(day.meds ?? []).length > 0 && (
+              <div className="list entry-list">
+                {day.meds!.map(m => (
+                  <div key={m.id} className="entry">
+                    <div className="grow"><div className="bold ellipsis">{m.name}</div><div className="tiny faint">{new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · {MED_KIND[m.kind]}{m.dose ? ` · ${m.dose}` : ''}{m.reason ? ` · ${m.reason}` : ''}</div></div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="row mt-12"><Button size="sm" onClick={() => sheets.openMeds(date)}><Plus size={15} /> {(day.meds ?? []).length ? 'Add or edit' : 'Log medicine'}</Button></div>
+          </section>
           {store.data.settings.salah.on && store.data.settings.salah.track && <SalahCard key={`s${date}`} date={date} />}
           <section className="card">
             <div className="card-head"><h3><Droplets size={16} style={{ color: 'var(--c-water)' }} /> Water</h3><span className="sub num">{litres(day.waterMl)} / {litres(g.waterMl)} L</span></div>

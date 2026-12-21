@@ -3,14 +3,15 @@
  * cigarettes, study and Salah, with class days compared against off days. Every tip says what
  * in the logs it is based on. Also the plan for an off day and the pressure check for a class day.
  */
-import type { DayLog, Food, Goals, Profile, Settings } from '../types';
+import type { DayLog, Food, Goals, MealId, Profile, Settings } from '../types';
+import { mealLabel } from './nutrition';
 import { fromMin, lastNDays, parseKey, toMin } from '../lib/util';
 import { energy, stepsFor, walkMinutesFor } from './plan';
 import { kcalPerMin } from '../data/activities';
 import { analyze, linkText } from './analysis';
 import { dueList } from './finance';
 import { goalFor, studiedMin, upcoming, EXAM_LABEL, countdown, fmtMin } from './study';
-import { classesOn, classMinutes, dayKind, firstClassTomorrow, gaps } from './routine';
+import { busyMinutes, classesOn, dayKind, firstClassTomorrow, gaps } from './routine';
 import { limitOn } from './smoke';
 import { PRAYER_NAME, prayerTimes } from './salah';
 import { PRAYER_IDS } from './deen';
@@ -180,17 +181,26 @@ export function patternTips(x: TipInput): Tip[] {
       add({ id: 'protein', area: 'food', tone: 'warn', title: `Protein is low: ${Math.round(prot)} g a day`, why: `Goal ${g.protein} g. Low protein leaves you hungry sooner.`, try: 'Add one of: 2 eggs, a bowl of dal, a piece of fish or chicken, or a cup of doi.', url: '/plan/food' });
     const over = fd.filter(d => { const e = energy(x.profile, g, d, x.plannedMin(d.date)); return e.remaining < -150; });
     if (over.length >= 3 && over.length / fd.length >= 0.35) {
-      const byMeal: Record<string, number[]> = { breakfast: [], lunch: [], snacks: [], dinner: [] };
+      const byMeal: Record<string, number[]> = { breakfast: [], lunch: [], snacks: [], dinner: [], late: [], other: [] };
       for (const d of over) for (const m of Object.keys(byMeal)) byMeal[m].push(d.food.filter(f => f.meal === m).reduce((a, f) => a + f.n.kcal, 0));
       const big = Object.entries(byMeal).map(([m, v]) => [m, avg(v)!] as const).sort((p, q) => q[1] - p[1])[0];
+      const bigName = mealLabel(big[0] as MealId).toLowerCase();
       add({ id: 'kcal-over', area: 'food', tone: 'warn', title: `Over your calories on ${over.length} of ${fd.length} days`,
-        why: `On those days ${big[0]} averaged ${Math.round(big[1])} kcal, your biggest meal.`, try: `Cut ${big[0]} by a third: less rice or one less fried item. Keep the protein.`, url: '/plan/food' });
+        why: `On those days ${bigName} averaged ${Math.round(big[1])} kcal, your biggest meal.`, try: `Cut ${bigName} by a third: less rice or one less fried item. Keep the protein.`, url: '/plan/food' });
     }
     const lateDin = fd.filter(d => d.food.some(f => f.meal === 'dinner' && new Date(f.at).getHours() * 60 + new Date(f.at).getMinutes() >= 22 * 60 + 30));
     if (lateDin.length >= 3) {
       const acid = lateDin.filter(d => d.symptoms?.includes('acidity')).length;
       add({ id: 'late-dinner', area: 'food', tone: acid ? 'bad' : 'warn', title: `Dinner after 10:30 PM on ${lateDin.length} days`,
         why: acid ? `You noted acidity on ${acid} of those days.` : 'Eating late right before sleep disturbs sleep and causes acidity.', try: 'Eat dinner by 9:30 PM; if you are hungry later, have something light like muri or a banana.' });
+    }
+    const crave = fd.filter(d => d.food.some(f => f.meal === 'late'));
+    if (crave.length >= 3) {
+      const kc = avg(crave.map(d => d.food.filter(f => f.meal === 'late').reduce((t, f) => t + f.n.kcal, 0)))!;
+      const short = crave.filter(d => d.sleepH != null && d.sleepH < 6).length;
+      add({ id: 'late-craving', area: 'food', tone: kc >= 250 ? 'bad' : 'warn', title: `Midnight cravings on ${crave.length} of ${fd.length} days`,
+        why: `About ${Math.round(kc)} kcal each time${short ? `, and ${short} of those nights you slept under 6 h` : ''}. Late eating is stored more easily and disturbs sleep.`,
+        try: 'Eat a proper dinner with protein, brush your teeth after it, and keep muri, a banana or tea without sugar for when you really are hungry.' });
     }
     const sweet = fd.filter(d => energy(x.profile, g, d).eaten.sugar > g.sugarMax);
     if (sweet.length >= 3) {
@@ -296,7 +306,7 @@ export function pressure(x: TipInput): Pressure {
   const cls = classesOn(s, parseKey(today).getDay());
   let score = 0;
   const reasons: string[] = [];
-  const mins = cls.reduce((a, c) => a + classMinutes(c), 0);
+  const mins = busyMinutes(cls);
   if (cls.length) {
     score += Math.min(40, (mins / 60) * 8);
     reasons.push(`${cls.length} class${cls.length > 1 ? 'es' : ''}, ${fmtMin(mins)}`);

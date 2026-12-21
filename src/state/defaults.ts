@@ -24,6 +24,7 @@ export const defaultSettings = (p?: Profile | null): Settings => ({
   varsity: { on: false, days: [0, 1, 2, 3, 4], askTime: '08:00', start: '09:00', end: '16:00', waterEvery: 60, smokeEvery: 30 },
   study: { goalMin: 120, subjects: [], exams: [], remind: true, remindTime: '20:00' },
   routine: { classes: [], remindBefore: 10, askOff: true, askOffTime: '09:00', bedNudge: true },
+  savings: [],
   well: { screen: false, screenGoalMin: 180, sleepFromPhone: true, sleepFromHealth: false },
   lock: null,
   smoke: { on: false, limit: 5, cutDown: false, cutEveryDays: 14, cutFrom: todayKey(), price: 15, remind: true },

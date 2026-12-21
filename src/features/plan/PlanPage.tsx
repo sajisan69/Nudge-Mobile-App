@@ -8,7 +8,7 @@ import { Button, Notice } from '../../components/ui';
 import { ProgramCard } from '../../components/ProgramCard';
 import { burnPlan, energy, mealTarget, suggestMeals } from '../../domain/plan';
 import { userConditions } from '../../domain/goals';
-import { MEALS, mealLabel } from '../../domain/nutrition';
+import { PLANNED_MEALS as MEALS, mealLabel } from '../../domain/nutrition';
 import { CONDITION } from '../../data/conditions';
 import { ACTIVITY, kcalPerMin } from '../../data/activities';
 import { cx, int, todayKey } from '../../lib/util';

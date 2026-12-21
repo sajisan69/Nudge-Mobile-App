@@ -2,7 +2,7 @@ import { ACTIVITY, BURN_OPTIONS, kcalPerMin, kcalPerStep } from '../data/activit
 import { MEAL_TEMPLATES } from '../data/mealTemplates';
 import type { Condition } from '../data/conditions';
 import type { DayLog, Food, FoodTag, Goals, MealId, Nutrients, Profile } from '../types';
-import { dayTotals, entryGrams, MEALS, scale, sum } from './nutrition';
+import { dayTotals, entryGrams, PLANNED_MEALS as MEALS, scale, sum } from './nutrition';
 import { round } from '../lib/util';
 
 /* ============ Energy balance & burn plan ============ */
@@ -121,6 +121,7 @@ export function nextMeal(d: DayLog, h = new Date().getHours()): MealId | null {
 export function mealTarget(meal: MealId, d: DayLog, remaining: number, extraSnacks: boolean) {
   const logged = new Set(d.food.map(e => e.meal));
   const idx = MEALS.findIndex(m => m.id === meal);
+  if (idx < 0) return Math.min(200, Math.max(0, Math.round(remaining))); // midnight craving / other: keep it small
   const shares = (id: MealId) => (id === 'snacks' && extraSnacks ? 0.15 : MEALS.find(m => m.id === id)!.share);
   const upcoming = MEALS.slice(idx).filter(m => !logged.has(m.id) && !d.skipped.includes(m.id));
   const total = upcoming.reduce((s, m) => s + shares(m.id), 0) || 1;
@@ -164,7 +165,7 @@ export function suggestMeals(meal: MealId, targetKcal: number, proteinGap: numbe
 export function dayScore(g: Goals, d: DayLog, e: Energy, overdueBills: number) {
   const ratio = e.eaten.kcal / (e.budget || 1);
   const kcalPts = e.eaten.kcal === 0 ? 0 : ratio <= 1.1 ? Math.min(1, ratio / 0.85) : Math.max(0, 1 - (ratio - 1.1) * 4);
-  const mainMeals = new Set(d.food.filter(f => f.meal !== 'snacks').map(f => f.meal)).size;
+  const mainMeals = new Set(d.food.filter(f => f.meal === 'breakfast' || f.meal === 'lunch' || f.meal === 'dinner').map(f => f.meal)).size;
   const parts = {
     food: Math.round(kcalPts * 20),
     protein: Math.round(Math.min(1, e.eaten.protein / g.protein) * 10),

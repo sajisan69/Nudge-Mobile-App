@@ -19,7 +19,7 @@ export interface Due { kind: 'payment' | 'loan'; id: string; name: string; cat: 
 export function dueList(payments: Payment[], loans: Loan[], today = todayKey()): Due[] {
   const out: Due[] = [];
   for (const p of payments) if (!p.paidAt) out.push({ kind: 'payment', id: p.id, name: p.name, cat: p.cat, amount: p.amount, due: p.due, days: daysBetween(today, p.due) });
-  for (const l of loans) if (l.paid < l.total) out.push({ kind: 'loan', id: l.id, name: `${l.name} instalment`, cat: 'loan', amount: Math.min(l.instalment, l.total - l.paid), due: l.nextDue, days: daysBetween(today, l.nextDue) });
+  for (const l of loans) if (l.paid < l.total) out.push({ kind: 'loan', id: l.id, name: l.mode === 'once' ? `${l.name} repayment` : `${l.name} instalment`, cat: 'loan', amount: Math.min(l.instalment, l.total - l.paid), due: l.nextDue, days: daysBetween(today, l.nextDue) });
   return out.sort((a, b) => a.days - b.days);
 }
 
@@ -28,10 +28,10 @@ export function markPaymentPaid(p: Payment, today = todayKey()): Payment {
   return p.repeat === 'monthly' ? { ...p, history, due: addMonths(p.due, 1, p.day) } : { ...p, history, paidAt: today };
 }
 
-export function payInstalment(l: Loan, today = todayKey()): Loan {
-  const amount = Math.min(l.instalment, l.total - l.paid);
+export function payInstalment(l: Loan, today = todayKey(), part?: number): Loan {
+  const amount = Math.min(part ?? (l.mode === 'once' ? l.total : l.instalment), l.total - l.paid);
   const paid = l.paid + amount;
-  return { ...l, paid, history: [...l.history, { due: l.nextDue, paidOn: today, amount }], nextDue: paid < l.total ? addMonths(l.nextDue, 1, l.day) : l.nextDue };
+  return { ...l, paid, history: [...l.history, { due: l.nextDue, paidOn: today, amount }], nextDue: paid < l.total && l.mode !== 'once' ? addMonths(l.nextDue, 1, l.day) : l.nextDue };
 }
 
 export function monthSummary(payments: Payment[], loans: Loan[], today = todayKey()) {
@@ -46,6 +46,6 @@ export function monthSummary(payments: Payment[], loans: Loan[], today = todayKe
     paidAmount: paid.reduce((s, h) => s + h.amount, 0),
     loanLeft: loans.reduce((s, l) => s + Math.max(0, l.total - l.paid), 0),
     monthlyFixed: payments.filter(p => p.repeat === 'monthly' && !p.paidAt).reduce((s, p) => s + p.amount, 0) +
-      loans.filter(l => l.paid < l.total).reduce((s, l) => s + l.instalment, 0),
+      loans.filter(l => l.paid < l.total && l.mode !== 'once').reduce((s, l) => s + l.instalment, 0),
   };
 }

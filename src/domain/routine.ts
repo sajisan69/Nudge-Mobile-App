@@ -54,6 +54,17 @@ export function firstClassTomorrow(s: Settings, today: string) {
 
 export const classMinutes = (c: ClassSlot) => Math.max(0, toMin(c.end) - toMin(c.start));
 
+/** Time in class, counting overlapping classes (B1/B2 sections, mistakes) once. */
+export function busyMinutes(cls: ClassSlot[]) {
+  const iv = cls.map(c => [toMin(c.start), toMin(c.end)] as const).sort((a, b) => a[0] - b[0]);
+  let total = 0, curS = -1, curE = -1;
+  for (const [a, b] of iv) {
+    if (a > curE) { if (curE > curS) total += curE - curS; curS = a; curE = b; } else curE = Math.max(curE, b);
+  }
+  if (curE > curS) total += curE - curS;
+  return total;
+}
+
 /** Gaps of 30+ minutes between classes. */
 export function gaps(cls: ClassSlot[]) {
   const out: { from: string; to: string; min: number }[] = [];
@@ -147,6 +158,7 @@ export interface ParsedExams { exams: Exam[]; skipped: string[] }
 /** Reads lines like "12/01/2027 CSE101 Mid 10:00 AM" or "Jan 12 Physics CT". Day comes before month. */
 export function parseExams(text: string, fallbackKind: Exam['kind'], today = todayKey()): ParsedExams {
   const exams: Exam[] = [], skipped: string[] = [];
+  let lastDate: string | null = null;
   for (const raw of normalize(text).split(/\r?\n/)) {
     const line = raw.replace(/\s+/g, ' ').trim();
     if (!line) continue;
@@ -162,7 +174,9 @@ export function parseExams(text: string, fallbackKind: Exam['kind'], today = tod
       const d = m && mk(m);
       if (d) { date = d; rest = line.replace(m[0], ' '); break; }
     }
+    if (!date && lastDate && COURSE.test(line)) date = lastDate; // merged date cell in a table
     if (!date) { skipped.push(line); continue; }
+    lastDate = date;
     let time: string | undefined;
     const tm = /\b(\d{1,2})[:.](\d{2})\s*(am|pm)?\b|\b(\d{1,2})\s*(am|pm)\b/i.exec(rest);
     if (tm) {
@@ -172,7 +186,8 @@ export function parseExams(text: string, fallbackKind: Exam['kind'], today = tod
     let kind = fallbackKind;
     for (const [re, k] of KIND_WORDS) if (re.test(rest)) { kind = k; rest = rest.replace(re, ' '); break; }
     for (const [re] of DAY_WORDS) rest = rest.replace(new RegExp(re.source, 'gi'), ' ');
-    const subject = rest.replace(/\b(exam|test|examination|date|time|day)\b/gi, ' ').replace(/[|,;:()\t-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const cleaned = rest.replace(/\b(exam|test|examination|date|time|day|room)\b/gi, ' ').replace(/[|,;:()\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const subject = (courseCode(cleaned) ? tidySubject(cleaned.replace(/\s+\b\d{3,4}\b\s*$/, '')) : cleaned.replace(/-+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 40);
     if (!subject) { skipped.push(line); continue; }
     exams.push({ id: uid(), kind, subject, date, ...(time ? { time } : {}) });
   }
@@ -210,64 +225,141 @@ function rangeOf(text: string) {
   return { start, end };
 }
 
-function subjectRoom(text: string) {
-  const t = normalize(text).replace(/[|,;\t]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const roomM = /\b(?:room|rm|r)\.?\s*[-#:]?\s*([A-Z]?\d{2,4}[A-Z]?)\b|\(([A-Z]?\d{3,4}[A-Z]?)\)/i.exec(t);
-  const room = roomM ? (roomM[1] ?? roomM[2]) : undefined;
-  const subject = (roomM ? t.replace(roomM[0], ' ') : t).replace(/\s+/g, ' ').trim().slice(0, 40);
-  return { subject, room };
-}
-
 const isBreak = (t: string) => /^(break|lunch|prayer|namaz|recess|free|-+|—|x)$/i.test(t.trim());
 
+/** Course codes like CSE 3106, STA - 3001, CSE3106. */
+const COURSE = /\b([A-Z]{2,4})\s*-?\s*(\d{3,4}[A-Z]?)\b/;
+export const courseCode = (t: string) => { const m = COURSE.exec(normalize(t).toUpperCase()); return m ? `${m[1]} ${m[2]}` : null; };
+/** Same subject: by course code when both have one, otherwise by name. */
+export const sameSubject = (a: string, b: string) => {
+  const x = courseCode(a), y = courseCode(b);
+  return x && y ? x === y : a.trim().toLowerCase() === b.trim().toLowerCase();
+};
+const SECTION = /[([]\s*([A-Z]\d{1,2})\s*[)\]]/g;
+const isSectionOnly = (t: string) => /^([([]\s*[A-Z]\d{1,2}\s*[)\]][,\s]*)+$/.test(t.trim());
+/** Teacher initials and room numbers: no small letters, not a course, not just a section tag. */
+const isMeta = (t: string) => !/[a-z]/.test(t) && !COURSE.test(t) && !isSectionOnly(t) && !isBreak(t);
+
+/** "CSE - 3102 [B2] (Formal Languages & Compilers Sessional)" → "CSE 3102 Formal Languages & Compil… B2". */
+function tidySubject(raw: string) {
+  const t = normalize(raw).replace(/\s+/g, ' ').trim();
+  const code = courseCode(t);
+  const sections = [...new Set([...t.matchAll(SECTION)].map(m => m[1].toUpperCase()))];
+  let title = t.replace(COURSE, ' ').replace(SECTION, ' ').replace(/\(\d{3,4}[A-Z]?\)|\b(?:room|rm|r)\.?\s*[-#:]?\s*[A-Z]?\d{2,4}[A-Z]?\b/gi, ' ').replace(/[()[\],]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!code) return t.slice(0, 40);
+  const tail = sections.length ? ` ${sections.join('/')}` : '';
+  const room = 40 - code.length - tail.length - 1;
+  if (title.length > room) title = title.slice(0, Math.max(0, room - 1)).trim() + '…';
+  return `${code}${title ? ' ' + title : ''}${tail}`;
+}
+
+function roomOf(metas: string[]) {
+  for (const m of metas) {
+    const t = normalize(m).replace(/\s+/g, ' ').trim();
+    if (t.includes('/') && /\d{3,4}/.test(t)) return t.slice(0, 30);
+    const r = /\b((?:[A-Z]{1,3}[-\s]?)?\d{3,4}[A-Z]?)\b/.exec(t);
+    if (r) return r[1];
+  }
+  return undefined;
+}
+
 /**
- * Reads a timetable grid: days down the side and class times across the top, or the other way
- * round. Each cell goes to the nearest column. Returns null if the photo isn't a grid.
+ * Reads a timetable photo: class times across the top and days down the side (or the other way
+ * round). Handles cells where the course is on one line and teacher + room on the next, course
+ * names that wrap, classes spanning two time slots, and day names centred in tall rows.
  */
 export function parseGrid(boxes: TextBox[]): ClassSlot[] | null {
   const rows = toRows(boxes);
-  const cx = (b: TextBox) => b.x + b.w / 2;
-  const nearest = <T extends { x: number }>(cols: T[], x: number) => {
-    let best = cols[0], d = Infinity;
-    for (const c of cols) { const dd = Math.abs(c.x - x); if (dd < d) { d = dd; best = c; } }
-    const gap = cols.length > 1 ? Math.min(...cols.slice(1).map((c, i) => c.x - cols[i].x)) : Infinity;
-    return d <= gap * 0.75 ? best : null;
-  };
+  const cx = (b: TextBox) => b.x + b.w / 2, cy = (b: TextBox) => b.y + b.h / 2;
+  const hs = boxes.map(b => b.h).sort((a, b) => a - b);
+  const lineH = hs[Math.floor(hs.length / 2)] ?? 20;
   const out: ClassSlot[] = [];
-  // Times across the top.
+
   const hi = rows.findIndex(r => r.filter(b => rangeOf(b.text)).length >= 2);
   if (hi >= 0) {
     const cols = rows[hi].map(b => ({ x: cx(b), t: rangeOf(b.text) })).filter((c): c is { x: number; t: { start: string; end: string } } => !!c.t).sort((a, b) => a.x - b.x);
-    let day = -1;
-    for (const r of rows.slice(hi + 1)) {
-      const d = dayIn(normalize(r[0].text));
-      if (d >= 0) day = d;
-      if (day < 0) continue;
-      for (const b of d >= 0 ? r.slice(1) : r) {
-        if (isBreak(b.text) || dayIn(normalize(b.text)) >= 0 && b.text.trim().length <= 10) continue;
-        const col = nearest(cols, cx(b));
-        if (!col) continue;
-        const { subject, room } = subjectRoom(b.text);
-        if (subject.length < 2) continue;
-        out.push({ id: uid(), day, start: col.t.start, end: col.t.end, subject, ...(room ? { room } : {}) });
-      }
+    const headerBottom = Math.max(...rows[hi].map(b => b.y + b.h));
+    const firstLeft = cols.length > 1 ? cols[0].x - (cols[1].x - cols[0].x) / 2 : cols[0].x - 80;
+    const days = boxes.filter(b => b.y > headerBottom && cx(b) < firstLeft && dayIn(normalize(b.text)) >= 0).map(b => ({ y: cy(b), d: dayIn(normalize(b.text)) }));
+    if (!days.length) return null;
+    const body = boxes.filter(b => b.y >= headerBottom - 2 && cx(b) >= firstLeft && !rangeOf(b.text));
+    // Which time columns a box covers: column centres inside it, else the column it sits in.
+    const span = (b: TextBox) => {
+      const inside = cols.map((c, i) => (c.x >= b.x - lineH * 0.3 && c.x <= b.x + b.w + lineH * 0.3 ? i : -1)).filter(i => i >= 0);
+      if (inside.length) return [inside[0], inside[inside.length - 1]] as [number, number];
+      let best = 0;
+      cols.forEach((c, i) => { if (Math.abs(c.x - cx(b)) < Math.abs(cols[best].x - cx(b))) best = i; });
+      return [best, best] as [number, number];
+    };
+    const overlaps = (a: [number, number], b: [number, number]) => a[0] <= b[1] && b[0] <= a[1];
+    // Day rows: a day name sits in the middle of its row, so each row edge is estimated from the
+    // top and from the bottom of the table, then moved to the nearest empty strip between lines.
+    const ds = [...days].sort((a, b) => a.y - b.y);
+    const inBody = body.filter(b => dayIn(normalize(b.text)) < 0 || cx(b) >= firstLeft);
+    const top = headerBottom + lineH * 0.5, bottom = Math.max(...boxes.map(b => b.y + b.h)) + lineH * 0.5;
+    const n = ds.length;
+    const down: number[] = [top], up: number[] = Array(n + 1).fill(bottom);
+    for (let i = 0; i < n; i++) down.push(2 * ds[i].y - down[i]);
+    for (let i = n - 1; i >= 0; i--) up[i] = 2 * ds[i].y - up[i + 1];
+    const covered = inBody.map(b => [b.y, b.y + b.h] as const).sort((a, b) => a[0] - b[0]);
+    const gapsY: { a: number; b: number }[] = [];
+    let reach = top;
+    for (const [a, b] of covered) { if (a > reach + 2) gapsY.push({ a: reach, b: a }); reach = Math.max(reach, b); }
+    const edges = [top];
+    for (let i = 1; i < n; i++) {
+      const est = Math.min(ds[i].y - lineH * 0.6, Math.max(ds[i - 1].y + lineH * 0.6, (down[i] + up[i]) / 2));
+      const g = gapsY.filter(x => (x.a + x.b) / 2 > ds[i - 1].y && (x.a + x.b) / 2 < ds[i].y)
+        .sort((p, q) => Math.abs((p.a + p.b) / 2 - est) - (p.b - p.a) / 2 - (Math.abs((q.a + q.b) / 2 - est) - (q.b - q.a) / 2))[0];
+      edges.push(g && Math.abs((g.a + g.b) / 2 - est) < lineH * 3 ? (g.a + g.b) / 2 : est);
+    }
+    const rowOf = (b: TextBox) => { const y = b.y + Math.min(b.h, lineH) / 2; let i = 0; while (i + 1 < n && y >= edges[i + 1]) i++; return i; };
+    const sameRow = (upper: TextBox, lower: TextBox) => rowOf(upper) === rowOf(lower);
+    const anyCourse = body.some(b => COURSE.test(normalize(b.text)));
+    const cand = body.filter(b => !isBreak(b.text) && (anyCourse ? COURSE.test(normalize(b.text)) : /[a-z]/i.test(b.text) && !isMeta(b.text) && !isSectionOnly(b.text) && dayIn(normalize(b.text)) < 0));
+    // A bare code right under a class ("UB 110") is its room, not another class.
+    const bare = (b: TextBox) => /^[A-Z]{1,4}[-\s]?\d{2,4}[A-Z]?$/.test(normalize(b.text).trim());
+    const roomLike = new Set(cand.filter(b => bare(b) && cand.some(o => o !== b && o.y < b.y && b.y - (o.y + o.h) < lineH * 4.5 && overlaps(span(o), span(b)) && sameRow(o, b))));
+    const starts = cand.filter(b => !roomLike.has(b));
+    const cls = starts.map(b => ({ box: b, text: b.text, span: span(b), metas: [] as string[], top: b.y, bottom: b.y + b.h }));
+    // Attach the lines under each course: wrapped name, then teacher and room.
+    const rest = body.filter(b => !starts.includes(b) && !isBreak(b.text)).sort((a, b) => a.y - b.y);
+    for (const b of rest) {
+      const sp = span(b);
+      const above = cls.filter(c => c.top < b.y && overlaps(c.span, sp) && b.y - c.bottom < lineH * 4.5 && sameRow(c.box, b)).sort((p, q) => q.top - p.top)[0];
+      if (!above) continue;
+      if (isMeta(b.text) || roomLike.has(b)) {
+        above.metas.push(b.text);
+        above.span = [Math.min(above.span[0], sp[0]), Math.max(above.span[1], sp[1])];
+      } else if (!above.metas.length && b.y - above.bottom < lineH * 2.5) above.text += ' ' + b.text;
+      else continue;
+      above.bottom = Math.max(above.bottom, b.y + b.h);
+    }
+    for (const c of cls) {
+      const d = ds[rowOf(c.box)];
+      const subject = tidySubject(c.text);
+      if (subject.length < 2) continue;
+      const room = roomOf(c.metas) ?? /\((\d{3,4}[A-Z]?)\)|\b(?:room|rm|r)\.?\s*[-#:]?\s*([A-Z]?\d{2,4}[A-Z]?)\b/i.exec(c.text)?.slice(1).find(Boolean);
+      out.push({ id: uid(), day: d.d, start: cols[c.span[0]].t.start, end: cols[c.span[1]].t.end, subject, ...(room ? { room } : {}) });
     }
     return out.length ? out : null;
   }
-  // Days across the top.
+  // Days across the top, times down the side.
   const di = rows.findIndex(r => new Set(r.map(b => dayIn(normalize(b.text))).filter(n => n >= 0)).size >= 2);
   if (di >= 0) {
     const cols = rows[di].map(b => ({ x: cx(b), d: dayIn(normalize(b.text)) })).filter(c => c.d >= 0).sort((a, b) => a.x - b.x);
+    const gap = cols.length > 1 ? Math.min(...cols.slice(1).map((c, i) => c.x - cols[i].x)) : Infinity;
+    let t: { start: string; end: string } | null = null;
     for (const r of rows.slice(di + 1)) {
-      const t = rangeOf(r[0].text);
+      const rt = rangeOf(r[0].text);
+      if (rt) t = rt;
       if (!t) continue;
-      for (const b of r.slice(1)) {
-        if (isBreak(b.text)) continue;
-        const col = nearest(cols, cx(b));
-        if (!col) continue;
-        const { subject, room } = subjectRoom(b.text);
+      for (const b of rt ? r.slice(1) : r) {
+        if (isBreak(b.text) || isMeta(b.text) || isSectionOnly(b.text)) continue;
+        const col = cols.reduce((p, q) => (Math.abs(q.x - cx(b)) < Math.abs(p.x - cx(b)) ? q : p));
+        if (Math.abs(col.x - cx(b)) > gap * 0.75) continue;
+        const subject = tidySubject(b.text);
         if (subject.length < 2) continue;
-        out.push({ id: uid(), day: col.d, start: t.start, end: t.end, subject, ...(room ? { room } : {}) });
+        out.push({ id: uid(), day: col.d, start: t.start, end: t.end, subject });
       }
     }
     return out.length ? out : null;
@@ -279,3 +371,12 @@ export function parseGrid(boxes: TextBox[]): ClassSlot[] | null {
 export const classesToText = (cls: ClassSlot[]) =>
   [...cls].sort((a, b) => WEEK_ORDER.indexOf(a.day) - WEEK_ORDER.indexOf(b.day) || a.start.localeCompare(b.start))
     .map(c => `${DAY_SHORT[c.day]} ${c.start}-${c.end} ${c.subject}${c.room ? ` Room ${c.room}` : ''}`).join('\n');
+
+/** Exam type from a heading such as "Mid Term Examination Schedule". */
+export function examKindIn(text: string): Exam['kind'] | null {
+  for (const line of text.split(/\r?\n/).slice(0, 6)) for (const [re, k] of KIND_WORDS) if (re.test(line)) return k;
+  return null;
+}
+
+/** Section tags (B1, B2…) found in class names, for the "Your section" filter. */
+export const sectionsIn = (subjects: string[]) => [...new Set(subjects.flatMap(s => (/\b([A-Z]\d{1,2}(?:\/[A-Z]\d{1,2})*)$/.exec(s)?.[1] ?? '').split('/').filter(Boolean)))].sort();

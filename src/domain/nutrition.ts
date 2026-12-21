@@ -31,12 +31,19 @@ export const MEALS: { id: MealId; label: string; by: number; share: number }[] =
   { id: 'lunch', label: 'Lunch', by: 15, share: 0.35 },
   { id: 'snacks', label: 'Snacks', by: 18, share: 0.1 },
   { id: 'dinner', label: 'Dinner', by: 22, share: 0.3 },
+  // Extra slots: no planned share, so they never get a calorie target of their own.
+  { id: 'late', label: 'Midnight craving', by: 27, share: 0 },
+  { id: 'other', label: 'Other', by: 24, share: 0 },
 ];
+export const MEAL_IDS = MEALS.map(m => m.id);
+/** Breakfast, lunch, snacks, dinner: the slots the day plan is built around. */
+export const PLANNED_MEALS = MEALS.filter(m => m.share > 0);
+export const EXTRA_MEALS: MealId[] = ['late', 'other'];
 export const MAIN_MEALS: MealId[] = ['breakfast', 'lunch', 'dinner'];
 export const mealLabel = (id: MealId) => MEALS.find(m => m.id === id)!.label;
 
 export function mealForNow(h = new Date().getHours()): MealId {
-  return h < 11 ? 'breakfast' : h < 16 ? 'lunch' : h < 19 ? 'snacks' : 'dinner';
+  return h < 4 || h >= 23 ? 'late' : h < 11 ? 'breakfast' : h < 16 ? 'lunch' : h < 19 ? 'snacks' : 'dinner';
 }
 
 /** Words people type around a food name ("1 bati", "2 pcs", "ek plate") that aren't part of it. */

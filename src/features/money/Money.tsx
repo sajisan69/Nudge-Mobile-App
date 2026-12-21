@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Plus, Receipt, Landmark, Trash2, Check, Repeat, Pencil } from 'lucide-react';
 import { usePlan } from '../../state/store';
 import { useToast } from '../../state/toast';
-import { Button, Field, Sheet, TextInput, Empty, Switch, Bar } from '../../components/ui';
+import { Button, Field, Segmented, Sheet, TextInput, Empty, Switch, Bar } from '../../components/ui';
 import { PAY_CATS, catLabel, markPaymentPaid, monthSummary, payInstalment } from '../../domain/finance';
 import type { Loan, Payment } from '../../types';
 import { cx, daysBetween, fmtDate, isDateKey, money, num, parseKey, relDays, todayKey, uid } from '../../lib/util';
@@ -15,6 +15,7 @@ export function Money() {
   const adding = params.get('add');
   const [editPay, setEditPay] = useState<Payment | null>(null);
   const [editLoan, setEditLoan] = useState<Loan | null>(null);
+  const [partLoan, setPartLoan] = useState<Loan | null>(null);
   const t = todayKey();
   const { payments, loans } = store.data;
   const sum = monthSummary(payments, loans);
@@ -104,19 +105,28 @@ export function Money() {
                         {finished ? <span className="tag ok">Paid off</span> : <span className={cx('tag', days < 0 ? 'bad' : days <= 3 ? 'warn' : '')}>{relDays(days)}</span>}
                       </div>
                       <div className="mt-12"><Bar value={pct} color="var(--c-money)" height={10} /></div>
-                      <div className="loan-stats num">
-                        <div><b>{money(left)}</b><span>left</span></div>
-                        <div><b>{money(l.instalment)}</b><span>per month</span></div>
-                        <div><b>{finished ? 0 : Math.ceil(left / l.instalment)}</b><span>months left</span></div>
-                        <div><b>{finished ? '—' : fmtDate(l.nextDue, { day: 'numeric', month: 'short' })}</b><span>next due</span></div>
-                      </div>
+                      {l.mode === 'once' ? (
+                        <div className="loan-stats num">
+                          <div><b>{money(left)}</b><span>left</span></div>
+                          <div><b>One time</b><span>repay in full</span></div>
+                          <div><b>{finished ? '—' : fmtDate(l.nextDue, { day: 'numeric', month: 'short' })}</b><span>repay by</span></div>
+                        </div>
+                      ) : (
+                        <div className="loan-stats num">
+                          <div><b>{money(left)}</b><span>left</span></div>
+                          <div><b>{money(l.instalment)}</b><span>per month</span></div>
+                          <div><b>{finished ? 0 : Math.ceil(left / l.instalment)}</b><span>months left</span></div>
+                          <div><b>{finished ? '—' : fmtDate(l.nextDue, { day: 'numeric', month: 'short' })}</b><span>next due</span></div>
+                        </div>
+                      )}
                       <div className="row">
                         <button className="icon-btn" aria-label="Edit" onClick={() => setEditLoan(l)}><Pencil size={15} /></button>
                         {!finished && <Button size="sm" block onClick={() => {
                           const next = payInstalment(l);
                           store.saveLoan(next);
-                          toast({ title: `Instalment paid: ${money(next.paid - l.paid)}`, body: next.paid >= next.total ? `${l.name} is fully paid off!` : `${money(next.total - next.paid)} left`, action: { label: 'Undo', run: () => store.saveLoan(l) } });
-                        }}>Pay instalment · {money(Math.min(l.instalment, left))}</Button>}
+                          toast({ title: `${l.mode === 'once' ? 'Repaid' : 'Instalment paid'}: ${money(next.paid - l.paid)}`, body: next.paid >= next.total ? `${l.name} is fully paid off!` : `${money(next.total - next.paid)} left`, action: { label: 'Undo', run: () => store.saveLoan(l) } });
+                        }}>{l.mode === 'once' ? `Repaid in full · ${money(left)}` : `Pay instalment · ${money(Math.min(l.instalment, left))}`}</Button>}
+                        {!finished && l.mode === 'once' && <Button size="sm" variant="ghost" onClick={() => setPartLoan(l)}>Paid part</Button>}
                       </div>
                     </div>
                   );
@@ -129,6 +139,7 @@ export function Money() {
 
       {(adding === 'payment' || editPay) && <PaymentForm initial={editPay} onClose={closeForm} />}
       {(adding === 'loan' || editLoan) && <LoanForm initial={editLoan} onClose={closeForm} />}
+      {partLoan && <PartPay loan={partLoan} onClose={() => setPartLoan(null)} />}
     </div>
   );
 }
@@ -177,19 +188,20 @@ function PaymentForm({ initial, onClose }: { initial: Payment | null; onClose: (
 function LoanForm({ initial, onClose }: { initial: Loan | null; onClose: () => void }) {
   const store = usePlan();
   const toast = useToast();
+  const [mode, setMode] = useState<'once' | 'monthly'>(initial?.mode ?? 'monthly');
   const [f, setF] = useState({ name: initial?.name ?? '', total: initial ? String(initial.total) : '', instalment: initial ? String(initial.instalment) : '', paid: initial ? String(initial.paid) : '0', nextDue: initial?.nextDue ?? todayKey() });
   const [err, setErr] = useState('');
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const save = () => {
-    const total = num(f.total), inst = num(f.instalment);
-    if (!(total > 0) || !(inst > 0)) return setErr('Enter the total amount and the monthly instalment.');
+    const total = num(f.total), inst = mode === 'once' ? total : num(f.instalment);
+    if (!(total > 0) || !(inst > 0)) return setErr(mode === 'once' ? 'Enter the loan amount.' : 'Enter the total amount and the monthly instalment.');
     if (total > 1_000_000_000 || inst > total) return setErr(inst > total ? 'The instalment can\'t be more than the total.' : 'That amount is too large.');
     if (num(f.paid) < 0) return setErr('"Already paid" can\'t be negative.');
     if (num(f.paid) > total) return setErr('"Already paid" can\'t be more than the total.');
     if (!isDateKey(f.nextDue)) return setErr('Choose the next due date.');
-    const l: Loan = { id: initial?.id ?? uid(), name: f.name.trim() || 'Loan', total, instalment: inst, paid: Math.max(0, Math.min(total, num(f.paid))), nextDue: f.nextDue, day: parseKey(f.nextDue).getDate(), history: initial?.history ?? [] };
+    const l: Loan = { id: initial?.id ?? uid(), name: f.name.trim() || 'Loan', total, instalment: inst, paid: Math.max(0, Math.min(total, num(f.paid))), nextDue: f.nextDue, day: parseKey(f.nextDue).getDate(), history: initial?.history ?? [], ...(mode === 'once' ? { mode } : {}) };
     store.saveLoan(l);
-    toast({ title: initial ? 'Loan updated' : 'Loan added', body: `${Math.ceil((l.total - l.paid) / l.instalment)} instalments to go` });
+    toast({ title: initial ? 'Loan updated' : 'Loan added', body: mode === 'once' ? `Repay ${money(l.total - l.paid)} by ${fmtDate(l.nextDue, { day: 'numeric', month: 'short' })}` : `${Math.ceil((l.total - l.paid) / l.instalment)} instalments to go` });
     onClose();
   };
   return (
@@ -198,13 +210,37 @@ function LoanForm({ initial, onClose }: { initial: Loan | null; onClose: () => v
       <Button variant="primary" size="lg" block onClick={save}>{initial ? 'Save' : 'Add loan'}</Button>
     </>}>
       <Field label="Name"><TextInput value={f.name} onChange={set('name')} placeholder="e.g. Laptop loan, bKash, family" maxLength={60} /></Field>
+      <Field label="How will you pay it back?">
+        <Segmented value={mode} onChange={setMode} options={[{ value: 'once', label: 'One time' }, { value: 'monthly', label: 'Monthly instalments' }]} />
+      </Field>
       <div className="grid-2">
-        <Field label="Total loan"><TextInput type="number" inputMode="decimal" value={f.total} onChange={set('total')} suffix="৳" /></Field>
-        <Field label="Monthly instalment"><TextInput type="number" inputMode="decimal" value={f.instalment} onChange={set('instalment')} suffix="৳" /></Field>
+        <Field label={mode === 'once' ? 'Loan amount' : 'Total loan'}><TextInput type="number" inputMode="decimal" value={f.total} onChange={set('total')} suffix="৳" /></Field>
+        {mode === 'monthly' && <Field label="Monthly instalment"><TextInput type="number" inputMode="decimal" value={f.instalment} onChange={set('instalment')} suffix="৳" /></Field>}
         <Field label="Already paid"><TextInput type="number" inputMode="decimal" value={f.paid} onChange={set('paid')} suffix="৳" /></Field>
-        <Field label="Next due date"><TextInput type="date" value={f.nextDue} onChange={set('nextDue')} /></Field>
+        <Field label={mode === 'once' ? 'Repay by' : 'Next due date'}><TextInput type="date" value={f.nextDue} onChange={set('nextDue')} /></Field>
       </div>
+      {mode === 'once' && <p className="tiny faint">Borrowed from a friend or family and paying it all back at once. Nüdge reminds you before the date.</p>}
       {err && <div className="field-err">{err}</div>}
+    </Sheet>
+  );
+}
+
+function PartPay({ loan, onClose }: { loan: Loan; onClose: () => void }) {
+  const store = usePlan();
+  const toast = useToast();
+  const left = Math.max(0, loan.total - loan.paid);
+  const [v, setV] = useState('');
+  const amount = num(v);
+  const ok = amount > 0 && amount <= left;
+  const pay = () => {
+    const next = payInstalment(loan, todayKey(), amount);
+    store.saveLoan(next);
+    toast({ title: `Paid ${money(amount)} of ${loan.name}`, body: next.paid >= next.total ? 'Fully paid off!' : `${money(next.total - next.paid)} left`, action: { label: 'Undo', run: () => store.saveLoan(loan) } });
+    onClose();
+  };
+  return (
+    <Sheet title={`Paid part of ${loan.name}`} onClose={onClose} footer={<Button variant="primary" size="lg" block disabled={!ok} onClick={pay}>Save · {money(amount || 0)}</Button>}>
+      <Field label="Amount paid back" hint={`${money(left)} left`}><TextInput type="number" inputMode="decimal" value={v} onChange={e => setV(e.target.value)} suffix="৳" autoFocus /></Field>
     </Sheet>
   );
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { BookOpen, Plus, Trash2, Check, CalendarClock, Settings2, GraduationCap } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { BookOpen, Camera, Plus, Trash2, Check, CalendarClock, Settings2, GraduationCap } from 'lucide-react';
 import { usePlan } from '../../state/store';
 import { useToast } from '../../state/toast';
 import { Button, Segmented, Stepper, TextInput, Switch, Empty } from '../../components/ui';
@@ -37,7 +38,10 @@ export function StudyPage() {
     <div className="page">
       <header className="page-head">
         <div><div className="eyebrow">Study</div><h1>Study tracker</h1></div>
-        <button className="icon-btn filled" aria-label="Study settings" onClick={() => setEdit(v => !v)}><Settings2 size={18} /></button>
+        <span className="row">
+          <Link to="/routine?import=exam" className="btn sm"><Camera size={15} /> Exam routine</Link>
+          <button className="icon-btn filled" aria-label="Study settings" onClick={() => setEdit(v => !v)}><Settings2 size={18} /></button>
+        </span>
       </header>
 
       {edit && (

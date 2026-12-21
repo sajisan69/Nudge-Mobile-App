@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { CalendarDays, Plus, Trash2, Upload, School, Home, ChevronRight, FileText, Camera } from 'lucide-react';
 import { usePlan } from '../../state/store';
 import { useToast } from '../../state/toast';
 import { Button, Segmented, Sheet, Switch, TextInput, Empty, Notice } from '../../components/ui';
-import { DAY_LONG, DAY_SHORT, WEEK_ORDER, classMinutes, classesToText, parseExams, parseGrid, parseRoutine, rowsToText, toRows } from '../../domain/routine';
+import { DAY_LONG, DAY_SHORT, WEEK_ORDER, busyMinutes, classesToText, examKindIn, parseExams, parseGrid, parseRoutine, rowsToText, sectionsIn, toRows } from '../../domain/routine';
 import { ocrSupported, readPhoto } from '../../lib/ocr';
 import { EXAM_KINDS, EXAM_LABEL, fmtMin } from '../../domain/study';
 import { fmt12 } from '../../domain/tips';
@@ -21,12 +21,23 @@ export function RoutinePage() {
   const [dayIdx, setDayIdx] = useState(() => { const d = new Date().getDay(); return d; });
   const [importing, setImporting] = useState<null | 'class' | 'exam'>(null);
   const list = r.classes.filter(c => c.day === dayIdx).sort((a, b) => a.start.localeCompare(b.start));
-  const weekMin = r.classes.reduce((a, c) => a + classMinutes(c), 0);
+  const weekMin = [0, 1, 2, 3, 4, 5, 6].reduce((a, d) => a + busyMinutes(r.classes.filter(c => c.day === d)), 0);
+  // Study page and notifications open the exam import directly.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const m = params.get('import');
+    if (m === 'exam' || m === 'class') { setImporting(m); params.delete('import'); setParams(params, { replace: true }); }
+  }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
+  const clearAll = () => {
+    const old = r.classes;
+    setR({ classes: [] });
+    toast({ title: 'Routine cleared', body: `${old.length} classes removed.`, action: { label: 'Undo', run: () => setR({ classes: old }) } });
+  };
 
-  const addClasses = (cls: ClassSlot[]) => {
+  const addClasses = (cls: ClassSlot[], replace = false) => {
     store.updateSettings(x => ({
       ...x,
-      routine: { ...x.routine, classes: [...x.routine.classes, ...cls].slice(0, 100) },
+      routine: { ...x.routine, classes: [...(replace ? [] : x.routine.classes), ...cls].slice(0, 100) },
       study: { ...x.study, subjects: [...new Set([...x.study.subjects, ...cls.map(c => c.subject)])].slice(-20) },
     }));
   };
@@ -40,7 +51,10 @@ export function RoutinePage() {
     <div className="page">
       <header className="page-head">
         <div><div className="eyebrow">Routine</div><h1>Class routine</h1></div>
-        <Button size="sm" onClick={() => setImporting('class')}><Upload size={15} /> Import</Button>
+        <span className="row">
+          <Button size="sm" onClick={() => setImporting('class')}><Camera size={15} /> Class routine</Button>
+          <Button size="sm" onClick={() => setImporting('exam')}><Camera size={15} /> Exam routine</Button>
+        </span>
       </header>
       <p className="small muted page-lead">Nüdge uses your routine to know your class days: it asks "Going to varsity?" before your first class, reminds you before each class, and plans your off days.</p>
 
@@ -62,6 +76,7 @@ export function RoutinePage() {
                 </div>
               ))}</div>
             ) : <p className="small muted mt-6">No classes on {DAY_LONG[dayIdx]}. {r.classes.length ? 'That makes it an off day.' : ''}</p>}
+            {r.classes.length > 0 && <div className="row between mt-12"><span className="tiny faint">Wrong classes after a photo? Clear and import again.</span><button className="link-btn" onClick={clearAll}>Clear routine</button></div>}
             <ClassForm day={dayIdx} subjects={s.study.subjects} onAdd={c => { addClasses([c]); toast({ title: `${c.subject} added`, body: `${DAY_LONG[c.day]} ${fmt12(c.start)}–${fmt12(c.end)}` }); }} />
           </section>
 
@@ -104,8 +119,8 @@ export function RoutinePage() {
           </section>
 
           <section className="card">
-            <div className="card-head"><h3><CalendarDays size={16} className="accent-ic" /> Exam routine</h3><span className="sub">{s.study.exams.filter(e => !e.done).length} coming</span></div>
-            <p className="small muted">Paste your CT, mid or final routine and Nüdge adds every exam with reminders 3 days before, the day before and on the morning.</p>
+            <div className="card-head"><h3><CalendarDays size={16} className="accent-ic" /> Mid-term & final routine</h3><span className="sub">{s.study.exams.filter(e => !e.done).length} coming</span></div>
+            <p className="small muted">Take a photo of your mid-term or final exam routine (or CTs) and Nüdge adds every exam with reminders 3 days before, the day before and on the morning.</p>
             <div className="row mt-6">
               <Button variant="primary" onClick={() => setImporting('exam')}><Camera size={15} /> Photo or paste exams</Button>
               <Link to="/study" className="link-btn">See exams <ChevronRight size={14} /></Link>
@@ -115,7 +130,8 @@ export function RoutinePage() {
       </div>
 
       {importing && <ImportSheet mode={importing} onClose={() => setImporting(null)}
-        onClasses={cls => { addClasses(cls); toast({ title: `${cls.length} class${cls.length > 1 ? 'es' : ''} added`, body: 'Your class days and reminders are set.' }); setImporting(null); }}
+        hasRoutine={r.classes.length > 0}
+        onClasses={(cls, replace) => { addClasses(cls, replace); toast({ title: `${cls.length} class${cls.length > 1 ? 'es' : ''} added`, body: 'Your class days and reminders are set.' }); setImporting(null); }}
         onExams={ex => {
           store.updateSettings(x => ({ ...x, study: { ...x.study, exams: [...x.study.exams, ...ex].slice(0, 300), subjects: [...new Set([...x.study.subjects, ...ex.map(e => e.subject)])].slice(-20) } }));
           toast({ title: `${ex.length} exam${ex.length > 1 ? 's' : ''} added`, body: s.study.remind ? 'You\'ll get reminders before each one.' : 'Turn on study reminders on the Study page.' });
@@ -159,7 +175,9 @@ function ClassForm({ day, subjects, onAdd }: { day: number; subjects: string[]; 
   );
 }
 
-function ImportSheet({ mode, onClose, onClasses, onExams }: { mode: 'class' | 'exam'; onClose: () => void; onClasses: (c: ClassSlot[]) => void; onExams: (e: Exam[]) => void }) {
+function ImportSheet({ mode, onClose, onClasses, onExams, hasRoutine }: { mode: 'class' | 'exam'; onClose: () => void; onClasses: (c: ClassSlot[], replace: boolean) => void; onExams: (e: Exam[]) => void; hasRoutine: boolean }) {
+  const [replace, setReplace] = useState(hasRoutine);
+  const [section, setSection] = useState<string | null>(null);
   const toast = useToast();
   const [text, setText] = useState('');
   const [kind, setKind] = useState<Exam['kind']>('Mid');
@@ -181,6 +199,7 @@ function ImportSheet({ mode, onClose, onClasses, onExams }: { mode: 'class' | 'e
       const out = grid && grid.length >= fromRows ? classesToText(grid) : rowsText;
       setText(out.slice(0, 20000));
       setOff(new Set());
+      if (mode === 'exam') { const k = examKindIn(rowsText); if (k) setKind(k); }
       toast({ title: 'Photo read', body: 'Check the list below. Fix any mistakes in the text, or untick lines you don\'t want.' });
     } catch {
       toast({ tone: 'warn', title: 'Couldn\'t read that photo', body: 'Try again with a clearer photo, or paste the text instead.' });
@@ -193,7 +212,14 @@ function ImportSheet({ mode, onClose, onClasses, onExams }: { mode: 'class' | 'e
   // Parsing makes new ids on every keystroke; key the checkboxes by content instead.
   const sig = (i: ClassSlot | Exam) => ('day' in i ? `${i.day}${i.start}${i.subject}` : `${i.date}${i.subject}${i.kind}`);
   const toggle = (i: ClassSlot | Exam) => setOff(o => { const n = new Set(o); const k = sig(i); if (n.has(k)) n.delete(k); else n.add(k); return n; });
-  const picked = items.filter(i => !off.has(sig(i)));
+  // Section filter: classes tagged with another section (B1/B2) are left out.
+  const sections = mode === 'class' ? sectionsIn((items as ClassSlot[]).map(c => c.subject)) : [];
+  const otherSection = (i: ClassSlot | Exam) => {
+    if (!section) return false;
+    const tags = /\b([A-Z]\d{1,2}(?:\/[A-Z]\d{1,2})*)$/.exec(i.subject)?.[1]?.split('/') ?? [];
+    return tags.length > 0 && !tags.includes(section);
+  };
+  const picked = items.filter(i => !off.has(sig(i)) && !otherSection(i));
 
   const readFile = async (f: File) => {
     if (f.size > 1_000_000) return toast({ tone: 'warn', title: 'That file is too big', body: 'Use a text or CSV file under 1 MB.' });
@@ -207,7 +233,7 @@ function ImportSheet({ mode, onClose, onClasses, onExams }: { mode: 'class' | 'e
 
   return (
     <Sheet title={mode === 'class' ? 'Import class routine' : 'Import exam routine'} onClose={onClose} footer={
-      <Button variant="primary" size="lg" block disabled={!picked.length} onClick={() => (mode === 'class' ? onClasses(picked as ClassSlot[]) : onExams(picked as Exam[]))}>
+      <Button variant="primary" size="lg" block disabled={!picked.length} onClick={() => (mode === 'class' ? onClasses(picked as ClassSlot[], replace) : onExams(picked as Exam[]))}>
         {picked.length ? `Add ${picked.length} ${mode === 'class' ? (picked.length > 1 ? 'classes' : 'class') : (picked.length > 1 ? 'exams' : 'exam')}` : 'Paste your routine above'}
       </Button>
     }>
@@ -228,11 +254,16 @@ function ImportSheet({ mode, onClose, onClasses, onExams }: { mode: 'class' | 'e
 
       {text.trim() && (
         <>
-          <h4 className="small bold">Found {items.length}</h4>
+          {sections.length > 1 && (
+            <div className="row between wrap"><span className="small bold">Your section</span>
+              <div className="chips">{[null, ...sections].map(x => <button key={x ?? 'all'} className={cx('chip', section === x && 'on')} onClick={() => setSection(x)}>{x ?? 'All'}</button>)}</div></div>
+          )}
+          {mode === 'class' && hasRoutine && <label className="import-row"><input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} /><span className="grow small">Replace my current routine<small className="faint" style={{ display: 'block' }}>Off: add these to the classes you already have</small></span></label>}
+          <h4 className="small bold">Found {items.length}{picked.length !== items.length ? ` · adding ${picked.length}` : ''}</h4>
           {items.length ? (
             <div className="stack-sm">{items.map(i => (
-              <label key={sig(i)} className={cx('import-row', off.has(sig(i)) && 'off')}>
-                <input type="checkbox" checked={!off.has(sig(i))} onChange={() => toggle(i)} />
+              <label key={sig(i)} className={cx('import-row', (off.has(sig(i)) || otherSection(i)) && 'off')}>
+                <input type="checkbox" checked={!off.has(sig(i)) && !otherSection(i)} disabled={otherSection(i)} onChange={() => toggle(i)} />
                 {'day' in i
                   ? <span className="grow"><b>{i.subject}</b> <small className="faint">{DAY_SHORT[i.day]} {fmt12(i.start)}–{fmt12(i.end)}{i.room ? ` · ${i.room}` : ''}</small></span>
                   : <span className="grow"><b>{i.subject}</b> <small className="faint">{EXAM_LABEL[i.kind]} · {fmtDate(i.date)}{i.time ? ` · ${fmt12(i.time)}` : ''}</small></span>}

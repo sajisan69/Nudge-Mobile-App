@@ -5,9 +5,10 @@ import { energy, mealTarget, suggestMeals } from '../domain/plan';
 import { userConditions } from '../domain/goals';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Home, NotebookPen, Plus, Wallet, UserRound, LayoutGrid, Lightbulb, ChevronLeft, Utensils, Droplets, Footprints, Scale, Receipt } from 'lucide-react';
+import { Home, NotebookPen, Plus, Wallet, UserRound, LayoutGrid, Lightbulb, ChevronLeft, Utensils, Droplets, Footprints, Scale, Receipt, Pill } from 'lucide-react';
 import { Wordmark, Sheet, Stepper, Button, TextInput, Field } from '../components/ui';
 import { FoodSheet } from '../components/FoodSheet';
+import { MedSheet } from '../components/MedSheet';
 import { AppLock } from '../components/AppLock';
 import { usePlan } from '../state/store';
 import { useToast } from '../state/toast';
@@ -24,6 +25,7 @@ interface Sheets {
   openFood(date?: string, meal?: MealId, entry?: FoodEntry): void;
   openActivity(date?: string): void;
   openWeight(date?: string): void;
+  openMeds(date?: string): void;
   addWater(date?: string, ml?: number): void;
 }
 const SheetCtx = createContext<Sheets | null>(null);
@@ -33,6 +35,7 @@ type Open =
   | { kind: 'food'; date: string; meal: MealId; entry?: FoodEntry }
   | { kind: 'activity'; date: string }
   | { kind: 'weight'; date: string }
+  | { kind: 'meds'; date: string }
   | { kind: 'quick' }
   | null;
 
@@ -139,6 +142,7 @@ export function Shell() {
     openFood: (date = todayKey(), meal = mealForNow(), entry) => setOpen({ kind: 'food', date, meal, entry }),
     openActivity: (date = todayKey()) => setOpen({ kind: 'activity', date }),
     openWeight: (date = todayKey()) => setOpen({ kind: 'weight', date }),
+    openMeds: (date = todayKey()) => setOpen({ kind: 'meds', date }),
     addWater: (date = todayKey(), ml = store.data.settings.glassMl) => {
       const before = store.getDay(date).waterMl;
       const after = Math.max(0, before + ml);
@@ -189,6 +193,7 @@ export function Shell() {
       {open?.kind === 'food' && <FoodSheet date={open.date} meal={open.meal} editEntry={open.entry} onClose={close} />}
       {open?.kind === 'activity' && <ActivitySheet date={open.date} onClose={close} />}
       {open?.kind === 'weight' && <WeightSheet date={open.date} onClose={close} />}
+      {open?.kind === 'meds' && <MedSheet date={open.date} onClose={close} />}
       {open?.kind === 'quick' && (
         <Sheet title="Log something" onClose={close}>
           <div className="quick-grid">
@@ -196,6 +201,7 @@ export function Shell() {
             <button onClick={() => { close(); sheets.addWater(); }}><span className="qi" style={{ color: 'var(--c-water)' }}><Droplets size={20} /></span>Water<small>+1 glass</small></button>
             <button onClick={() => setOpen({ kind: 'activity', date: todayKey() })}><span className="qi" style={{ color: 'var(--c-move)' }}><Footprints size={20} /></span>Activity<small>Walk, sport, gym</small></button>
             <button onClick={() => setOpen({ kind: 'weight', date: todayKey() })}><span className="qi" style={{ color: 'var(--c-sleep)' }}><Scale size={20} /></span>Weight<small>Weekly check</small></button>
+            <button onClick={() => setOpen({ kind: 'meds', date: todayKey() })}><span className="qi" style={{ color: 'var(--c-protein)' }}><Pill size={20} /></span>Medicine<small>Tablet, nasal drop…</small></button>
             <button onClick={() => { close(); navigate('/money?add=payment'); }}><span className="qi" style={{ color: 'var(--c-money)' }}><Receipt size={20} /></span>Payment<small>Bill or rent</small></button>
             <button onClick={() => { close(); navigate('/money?add=loan'); }}><span className="qi" style={{ color: 'var(--c-money)' }}><Wallet size={20} /></span>Loan<small>Track instalments</small></button>
           </div>

@@ -3,7 +3,7 @@
 export type Sex = 'male' | 'female' | 'other';
 export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active' | 'very_active';
 export type WeightGoalType = 'lose' | 'maintain' | 'gain';
-export type MealId = 'breakfast' | 'lunch' | 'snacks' | 'dinner';
+export type MealId = 'breakfast' | 'lunch' | 'snacks' | 'dinner' | 'late' | 'other';
 export type BodyArea =
   | 'head' | 'neck' | 'shoulder' | 'chest' | 'stomach' | 'upper_back' | 'lower_back'
   | 'arm' | 'wrist' | 'hip' | 'knee' | 'ankle';
@@ -118,6 +118,9 @@ export interface ActivityEntry {
   at: number;
 }
 
+export type MedKind = 'tablet' | 'capsule' | 'syrup' | 'nasal' | 'drops' | 'inhaler' | 'cream' | 'injection' | 'other';
+export interface MedEntry { id: string; name: string; kind: MedKind; reason?: string; dose?: string; at: number }
+
 export interface DayLog {
   date: string; // YYYY-MM-DD
   food: FoodEntry[];
@@ -150,6 +153,8 @@ export interface DayLog {
   study?: { id: string; subject: string; min: number; at: number }[];
   /** Tasbih counts for the day, by dhikr id. */
   dhikr?: Record<string, number>;
+  /** Medicines taken that day. */
+  meds?: MedEntry[];
   /** Daan / sadaqah given that day. */
   daan?: DaanEntry[];
   /** Prayers marked as prayed today. */
@@ -261,6 +266,8 @@ export interface Loan {
   name: string;
   total: number;
   instalment: number;
+  /** 'once': paid back in one go by `nextDue`; 'monthly' (default): monthly instalments. */
+  mode?: 'once' | 'monthly';
   paid: number;
   nextDue: string;
   day: number;
@@ -303,6 +310,8 @@ export interface Settings {
   varsity: VarsitySettings;
   study: StudySettings;
   routine: RoutineSettings;
+  /** Money goals: buy something, donate, gift… with a daily / weekly saving plan. */
+  savings: SavingGoal[];
   well: WellSettings;
   /** Optional PIN lock. The PIN is stored only as a salted PBKDF2 hash. */
   lock: { hash: string; salt: string; afterMin: number } | null;
@@ -363,6 +372,19 @@ export interface HealthSettings {
 }
 
 /** Everything that belongs to one user. */
+export type SavingKind = 'buy' | 'donate' | 'gift' | 'emergency' | 'trip' | 'study' | 'other';
+export type SavingPlace = 'cash' | 'bank' | 'bkash' | 'nagad' | 'rocket' | 'dps' | 'other';
+export type SavingFreq = 'daily' | 'weekly' | 'monthly';
+export interface SavingGoal {
+  id: string; kind: SavingKind; title: string; target: number;
+  start: string; deadline: string; // YYYY-MM-DD
+  place: SavingPlace; placeNote?: string;
+  freq: SavingFreq; remind: boolean; remindTime: string;
+  /** Each saving (deposit); a negative amount is money taken out. */
+  deposits: { id: string; date: string; amount: number }[];
+  done?: boolean;
+}
+
 export interface UserData {
   profile: Profile | null;
   settings: Settings;
