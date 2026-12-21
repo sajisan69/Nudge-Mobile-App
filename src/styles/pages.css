@@ -553,3 +553,25 @@ a.tip:hover { background: var(--surface-3); }
 .kind.on { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: var(--accent-soft); }
 .saving-preview { padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--c-money) 10%, transparent); }
 .mt-8 { margin-top: 8px; }
+/* On narrow phones the food name takes its own line and the portion controls go below it. */
+.extra-row { flex-wrap: wrap; row-gap: 6px; }
+.extra-row > .grow { flex: 1 1 140px; }
+
+/* ---------- Narrow screens / big system font: wrap rows, keep short labels whole ---------- */
+.class-row { flex-wrap: wrap; }
+.class-row b { flex: 1 1 120px; min-width: 0; }
+.class-row small { flex: none; white-space: nowrap; }
+.metric-top { flex-wrap: wrap; }
+.metric-top .name { flex: none; }
+.metric-top .val { margin-left: auto; }
+.loan .row { flex-wrap: wrap; }
+.loan .row > .btn.block { flex: 1 1 160px; width: auto; }
+.row > .btn.sm:not(.block), .row > a.btn.sm { flex: none; }
+.exam-row { flex-wrap: wrap; }
+.exam-row > .grow { flex: 1 1 120px; }
+.exam-row > button.icon-btn:nth-of-type(1) { margin-left: auto; }
+/* Numbers with a unit ("528 kcal", "UB 110") never split across lines. */
+.v small, .val small, .food-kcal { white-space: nowrap; }
+.goal-main .row { flex-wrap: wrap; }
+.goal-main .row > b { flex: none; }
+.row.between { flex-wrap: wrap; }

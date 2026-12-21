@@ -128,7 +128,8 @@ h3 { font-size: 15px; font-weight: 700; letter-spacing: -.005em; }
 .stack-lg { display: grid; gap: 20px; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Long names wrap onto the next line instead of being cut off with "…". */
+.ellipsis { min-width: 0; overflow-wrap: anywhere; }
 .hide { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
@@ -139,3 +140,11 @@ h3 { font-size: 15px; font-weight: 700; letter-spacing: -.005em; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- App feel: no pinch / double-tap zoom, no sideways page scroll ---------- */
+html, body { touch-action: pan-x pan-y; overscroll-behavior-x: none; }
+/* Long words (medicine names, course titles, links) break instead of pushing the page wider. */
+h1, h2, h3, h4, p, li, b, span, small, label, .bold { overflow-wrap: anywhere; }
+img, svg, video, canvas { max-width: 100%; }
+input, select, textarea { min-width: 0; max-width: 100%; }
+.grow { min-width: 0; }
