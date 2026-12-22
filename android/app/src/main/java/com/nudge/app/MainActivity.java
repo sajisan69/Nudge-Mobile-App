@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(ScreenTimePlugin.class);
         registerPlugin(OcrPlugin.class);
+        registerPlugin(StepSensorPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 

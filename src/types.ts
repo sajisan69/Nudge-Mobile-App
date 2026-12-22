@@ -373,6 +373,8 @@ export interface SmokeSettings {
 /** Steps read from Android Health Connect (filled by Vivo Health, Google Fit, Samsung Health, watches...). */
 export interface HealthSettings {
   steps: boolean;
+  /** Count steps with the phone's own step sensor. */
+  phone?: boolean;
 }
 
 /** Everything that belongs to one user. */

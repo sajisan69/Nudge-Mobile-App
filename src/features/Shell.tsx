@@ -9,6 +9,7 @@ import { Home, NotebookPen, Plus, Wallet, UserRound, LayoutGrid, Lightbulb, Chev
 import { Wordmark, Sheet, Stepper, Button, TextInput, Field } from '../components/ui';
 import { FoodSheet } from '../components/FoodSheet';
 import { MedSheet } from '../components/MedSheet';
+import { phoneStepsSupported, readPhoneSteps } from '../lib/stepsensor';
 import { WaterSheet } from '../components/WaterSheet';
 import { MoodSheet } from '../components/MoodSheet';
 import { AppLock } from '../components/AppLock';
@@ -107,7 +108,9 @@ function useStepSync() {
   const latest = usePlan();
   const ref = useRef(latest);
   ref.current = latest;
-  const on = latest.data.settings.health.steps && healthSupported;
+  const hc = latest.data.settings.health.steps && healthSupported;
+  const phone = !!latest.data.settings.health.phone && phoneStepsSupported;
+  const on = hc || phone;
   useEffect(() => {
     if (!on) return;
     let busy = false;
@@ -115,7 +118,11 @@ function useStepSync() {
       if (busy || document.visibilityState === 'hidden') return;
       busy = true;
       try {
-        const steps = await readSteps(7);
+        // Health Connect and the phone's sensor both count the same walking: keep the higher number.
+        const [a, b] = await Promise.all([hc ? readSteps(7).catch(() => ({})) : {}, phone ? readPhoneSteps().catch(() => ({})) : {}]) as Record<string, number>[];
+        localStorage.setItem('nudge.hcToday', String(a[todayKey()] ?? 0));
+        const steps: Record<string, number> = { ...a };
+        for (const [k, n] of Object.entries(b)) steps[k] = Math.max(steps[k] ?? 0, n);
         const store = ref.current;
         for (const [k, n] of Object.entries(steps)) {
           const d = store.getDay(k);
@@ -129,7 +136,7 @@ function useStepSync() {
     document.addEventListener('visibilitychange', sync);
     window.addEventListener('nudge:steps', sync);
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', sync); window.removeEventListener('nudge:steps', sync); };
-  }, [on]);
+  }, [on, hc, phone]);
 }
 
 export function Shell() {

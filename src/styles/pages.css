@@ -611,3 +611,6 @@ a.tip:hover { background: var(--surface-3); }
 .breathe-circle.out { transform: scale(.72); }
 .breathe-circle b { font-size: 15px; }
 .breathe-circle span { font-size: 22px; font-weight: 750; }
+.steps-src { align-items: flex-start; flex-wrap: nowrap; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.steps-src .tag { margin-left: 4px; vertical-align: 1px; }
+.steps-fix { border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
