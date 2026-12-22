@@ -87,6 +87,8 @@ function day(date: string, v: unknown): DayLog | null {
     } } : {}),
     ...(Array.isArray(v.study) ? { study: v.study.filter(isObj).filter(s => ids(s.id)).map(s => ({ id: s.id as string, subject: str(s.subject, 40, 'General'), min: num(s.min, 0, 1440, 0), at: num(s.at, 0, 1e14, 0) })).slice(0, 50) } : {}),
     ...(isObj(v.dhikr) ? { dhikr: Object.fromEntries(Object.entries(v.dhikr).filter(([k, n]) => k.length <= 40 && typeof n === 'number').slice(0, 20).map(([k, n]) => [k, num(n, 0, 1e6, 0)])) } : {}),
+    ...(Array.isArray(v.checkins) ? { checkins: v.checkins.filter(isObj).map(c => ({ at: num(c.at, 0, 1e14, 0), mood: num(c.mood, 0, 4, 2),
+      ...(Array.isArray(c.tags) ? { tags: c.tags.filter(t => typeof t === 'string').map(t => (t as string).slice(0, 24)).slice(0, 10) } : {}) })).slice(0, 30) } : {}),
     ...(Array.isArray(v.meds) ? { meds: v.meds.filter(isObj).filter(x => ids(x.id) && typeof x.name === 'string' && x.name.trim()).map(x => ({
       id: x.id as string, name: str(x.name, 60).trim(), kind: (MED_KINDS.includes(x.kind as string) ? x.kind : 'other') as MedKind,
       ...(typeof x.reason === 'string' && x.reason.trim() ? { reason: x.reason.slice(0, 80) } : {}),
@@ -155,6 +157,8 @@ export function sanitize(raw: unknown): UserData {
     ...(TIME.test(String(e.time)) ? { time: String(e.time) } : {}), ...(typeof e.note === 'string' ? { note: e.note.slice(0, 80) } : {}), ...(e.done === true ? { done: true } : {}), ...(typeof e.marks === 'string' ? { marks: e.marks.slice(0, 12) } : {}),
   })).slice(0, 300);
   settings.study.subjects = arr(study.subjects).filter(x => typeof x === 'string').map(x => (x as string).slice(0, 40)).slice(0, 20);
+  settings.moodCheck.times = arr(isObj(s.moodCheck) ? s.moodCheck.times : undefined).filter(t => TIME.test(String(t))).map(String).slice(0, 4);
+  if (!isObj(s.moodCheck)) settings.moodCheck = { ...base.moodCheck };
   const KINDS = ['buy', 'donate', 'gift', 'emergency', 'trip', 'study', 'other'], PLACES = ['cash', 'bank', 'bkash', 'nagad', 'rocket', 'dps', 'other'];
   settings.savings = arr(s.savings).filter(isObj).filter(g => typeof g.id === 'string' && isDate(g.start) && isDate(g.deadline)).map(g => ({
     id: (g.id as string).slice(0, 64), kind: (KINDS.includes(g.kind as string) ? g.kind : 'other') as SavingGoal['kind'], title: str(g.title, 50, 'Savings').trim() || 'Savings',

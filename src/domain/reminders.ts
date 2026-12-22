@@ -235,6 +235,14 @@ export function dueNotices(r: ReminderSettings, ctx: Ctx, date = new Date()): No
         body: `${money(st.saved)} of ${money(sg.target)} saved, ${st.daysLeft} day${st.daysLeft > 1 ? 's' : ''} left. Put it aside now${sg.place === 'cash' ? '' : ` (${SAVING_PLACE[sg.place]})`}.`, url: '/goals' });
   }
 
+  // Mood check-in: at the chosen times, unless the user checked in during the last 2 hours.
+  const mcs = ctx.settings?.moodCheck;
+  if (mcs?.remind) {
+    const lastAt = Math.max(0, ...(d.checkins ?? []).map(c => c.at));
+    for (const t of mcs.times) if (inWindow(now, toMin(t)) && date.getTime() - lastAt > 2 * 36e5)
+      out.push({ key: `${k}:mood:${t}`, title: 'How are you feeling right now?', body: 'One tap. Nüdge suggests something small that helps.', url: '/?mood=1' });
+  }
+
   // Study: exams 3 days and 1 day before (at the study reminder time) and on the morning; daily goal check.
   const st = ctx.study;
   if (st?.remind) {

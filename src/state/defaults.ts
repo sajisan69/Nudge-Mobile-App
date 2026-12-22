@@ -25,6 +25,7 @@ export const defaultSettings = (p?: Profile | null): Settings => ({
   study: { goalMin: 120, subjects: [], exams: [], remind: true, remindTime: '20:00' },
   routine: { classes: [], remindBefore: 10, askOff: true, askOffTime: '09:00', bedNudge: true },
   savings: [],
+  moodCheck: { remind: true, times: ['13:30', '21:30'] },
   well: { screen: false, screenGoalMin: 180, sleepFromPhone: true, sleepFromHealth: false },
   lock: null,
   smoke: { on: false, limit: 5, cutDown: false, cutEveryDays: 14, cutFrom: todayKey(), price: 15, remind: true },
@@ -53,6 +54,7 @@ export function withDefaults(d: UserData): UserData {
       study: { ...base.study, ...s.study },
       routine: { ...base.routine, ...s.routine },
       well: { ...base.well, ...s.well },
+      moodCheck: { ...base.moodCheck, ...s.moodCheck },
     },
   };
 }

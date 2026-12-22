@@ -153,6 +153,8 @@ export interface DayLog {
   study?: { id: string; subject: string; min: number; at: number }[];
   /** Tasbih counts for the day, by dhikr id. */
   dhikr?: Record<string, number>;
+  /** "How are you right now?" check-ins (mood 0 = awful … 4 = great). `mood` keeps the latest. */
+  checkins?: { at: number; mood: number; tags?: string[] }[];
   /** Medicines taken that day. */
   meds?: MedEntry[];
   /** Daan / sadaqah given that day. */
@@ -312,6 +314,8 @@ export interface Settings {
   routine: RoutineSettings;
   /** Money goals: buy something, donate, gift… with a daily / weekly saving plan. */
   savings: SavingGoal[];
+  /** Mood check-in reminders. */
+  moodCheck: { remind: boolean; times: string[] };
   well: WellSettings;
   /** Optional PIN lock. The PIN is stored only as a salted PBKDF2 hash. */
   lock: { hash: string; salt: string; afterMin: number } | null;

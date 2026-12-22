@@ -145,7 +145,7 @@ export function Diary() {
             </div>
             <div className="row between">
               <Stepper value={day.waterMl} onChange={v => store.updateDay(date, d => ({ ...d, waterMl: v }))} step={glass} max={8000} format={v => String(Math.round((v / glass) * 10) / 10)} unit=" glasses" />
-              <Button size="sm" onClick={() => sheets.addWater(date, 500)}>+500 ml</Button>
+              <Button size="sm" onClick={() => sheets.openWater(date)}><Plus size={15} /> Sips, glass, bottle</Button>
             </div>
           </section>
 

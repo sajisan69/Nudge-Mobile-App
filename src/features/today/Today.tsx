@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Droplets, Footprints, Plus, ChevronRight, Utensils, Flame, CalendarClock, Sparkles, CheckCircle2, Moon, AlertTriangle } from 'lucide-react';
+import { Droplets, Footprints, Plus, ChevronRight, Utensils, Flame, CalendarClock, Sparkles, CheckCircle2, Moon, AlertTriangle, MoreHorizontal } from 'lucide-react';
 import { usePlan } from '../../state/store';
 import { useSheets } from '../Shell';
 import { useToast } from '../../state/toast';
@@ -21,6 +21,7 @@ import { BalanceCard } from '../../components/BalanceCard';
 import { StudyCard } from '../../components/VarsityCard';
 import { DayCard, TipItem, useTipInput } from '../../components/DayCard';
 import { patternTips } from '../../domain/tips';
+import { MOOD_FACES } from '../../domain/mood';
 
 export function Today() {
   const store = usePlan();
@@ -94,6 +95,7 @@ export function Today() {
       {rec.notes.length > 0 && day.food.length === 0 && <Notice tone="warn">{rec.notes[0]}</Notice>}
 
       <DayCard />
+      <MoodNow />
 
       <div className="cols">
         <div>
@@ -208,7 +210,10 @@ export function Today() {
               <div className="row between"><span className="mini-label"><Droplets size={15} style={{ color: 'var(--c-water)' }} /> Water</span><span className="tiny faint num">{litres(g.waterMl)} L</span></div>
               <div className="mini-val num">{litres(day.waterMl)}<small> L</small></div>
               <div className="glass-dots">{Array.from({ length: Math.min(glassGoal, 16) }, (_, i) => <i key={i} className={i < glasses ? 'on' : ''} />)}</div>
-              <Button size="sm" block onClick={() => sheets.addWater()}><Plus size={15} /> {store.data.settings.glassMl} ml</Button>
+              <div className="row water-btns">
+                <Button size="sm" block onClick={() => sheets.addWater()}><Plus size={15} /> {store.data.settings.glassMl} ml</Button>
+                <button className="icon-btn filled" aria-label="Other amounts: sips, bottle" onClick={() => sheets.openWater(t)}><MoreHorizontal size={17} /></button>
+              </div>
             </section>
             <section className="card tight mini-card">
               <div className="row between"><span className="mini-label"><Footprints size={15} style={{ color: 'var(--c-move)' }} /> Active</span><span className="tiny faint num">{pm} min</span></div>
@@ -261,5 +266,31 @@ export function Today() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** "How are you right now?": one tap on a face opens the check-in with suggestions. */
+function MoodNow() {
+  const store = usePlan();
+  const sheets = useSheets();
+  const t = todayKey();
+  const last = store.getDay(t).checkins?.slice(-1)[0];
+  const recent = last && Date.now() - last.at < 3 * 36e5 ? last : undefined;
+  if (recent) {
+    const f = MOOD_FACES[recent.mood];
+    return (
+      <section className="card tight row between wrap mood-now">
+        <span className="small"><span className="emo" aria-hidden>{f.emoji}</span> Feeling <b>{f.label.toLowerCase()}</b> at {new Date(recent.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}{recent.tags?.length ? ` · ${recent.tags.join(', ').toLowerCase()}` : ''}</span>
+        <Button size="sm" variant="ghost" onClick={() => sheets.openMood(t)}>{recent.mood <= 1 ? 'What helps' : 'Check again'}</Button>
+      </section>
+    );
+  }
+  return (
+    <section className="card tight mood-now">
+      <div className="small bold">How are you right now?</div>
+      <div className="mood-faces compact mt-8">
+        {MOOD_FACES.map((f, i) => <button key={f.label} className="mood-face" onClick={() => sheets.openMood(t, i)}><span className="emo" aria-hidden>{f.emoji}</span>{f.label}</button>)}
+      </div>
+    </section>
   );
 }
